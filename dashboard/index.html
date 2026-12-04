@@ -223,7 +223,8 @@
 
 <section class="legend card" id="risksec">
   <h3>风险指标（净值口径）<span style="font-weight:400;color:#6b7280;font-size:12px;margin-left:10px">
-    年化 = 复利；波动 = 日收益标准差 × √252；夏普 = (年化 − 无风险0) ÷ 年化波动；卡玛 = 年化 ÷ |最大回撤|</span></h3>
+    年化 = 复利；波动 = 日收益标准差 × √252；夏普 = (年化 − 无风险 2%) ÷ 年化波动；卡玛 = 年化 ÷ |最大回撤|
+    ｜ <b style="color:#b45309">未计交易成本；仓位长期不满（现金拉低波动，夏普偏高）</b></span></h3>
   <div class="scrollbox" id="risktbl"></div>
 </section>
 
@@ -1054,15 +1055,19 @@ function renderRisk(){
   const keys = Object.keys(S).filter(k => S[k] && S[k].risk);
   if (!keys.length){ box.innerHTML = '<div style="color:#6b7280;font-size:13px">暂无净值曲线数据</div>'; return; }
   let t = '<table><thead><tr><th>策略</th><th>年化%</th><th>年化波动%</th><th>夏普比率</th>'
-        + '<th>最大回撤%</th><th>卡玛比率</th><th>样本天数</th></tr></thead><tbody>';
+        + '<th>最大回撤%</th><th>卡玛比率</th><th>单笔夏普*</th><th>样本天数</th></tr></thead><tbody>';
   const rows = keys.map(k => ({k, r: S[k].risk})).sort((x, y) => y.r.sharpe - x.r.sharpe);
   rows.forEach(({k, r}) => {
     const cls = r.sharpe >= 0.6 ? "up" : (r.sharpe < 0.3 ? "down" : "");
     t += `<tr><td>${NMX[k] || k}</td><td>${r.cagr.toFixed(2)}</td><td>${r.vol.toFixed(2)}</td>`
       + `<td class="${cls}"><b>${r.sharpe.toFixed(2)}</b></td>`
-      + `<td class="down">${r.maxdd.toFixed(1)}</td><td>${r.calmar.toFixed(2)}</td><td>${r.days}</td></tr>`;
+      + `<td class="down">${r.maxdd.toFixed(1)}</td><td>${r.calmar.toFixed(2)}</td>`
+      + `<td title="假设每笔独立且全部可成交，只看单笔质量，不能当年度指标">${(S[k].trade_sharpe ?? NaN).toFixed ? (S[k].trade_sharpe ?? "—") : "—"}</td>`
+      + `<td>${r.days}</td></tr>`;
   });
-  box.innerHTML = t + "</tbody></table>";
+  box.innerHTML = t + "</tbody></table>"
+    + '<div style="font-size:12px;color:#6b7280;margin-top:6px">* 单笔夏普 = 单笔均值 ÷ 单笔标准差 × √(年均笔数)，'
+    + '假设每笔独立、全部可成交——只用来比较「单笔质量」，不能当成年度夏普。</div>';
 }
 
 function renderSim(){

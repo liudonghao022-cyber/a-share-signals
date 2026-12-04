@@ -221,7 +221,7 @@ def risk_block(cur, col):
     ann_vol = vol_d * np.sqrt(252)
     years = len(eq) / 252.0
     cagr = (eq.iloc[-1] / eq.iloc[0]) ** (1 / years) - 1 if years > 0 else 0.0
-    sharpe = (r.mean() * 252 - 0.0) / ann_vol if ann_vol else float("nan")
+    sharpe = (r.mean() * 252 - 0.02) / ann_vol if ann_vol else float("nan")   # 无风险利率 2%
     peak = eq.cummax()
     dd = (eq / peak - 1).min()
     calmar = cagr / abs(dd) if dd else float("nan")
@@ -257,6 +257,11 @@ def main():
             "path": path_block(df),
             "n": int(len(df)),
         }
+        _rr = pd.to_numeric(df.get("exit_ret"), errors="coerce").dropna()
+        if len(_rr) > 50:
+            _tpy = len(_rr) / 21.7
+            payload[k]["trade_sharpe"] = round(float(_rr.mean() / _rr.std() * np.sqrt(_tpy)), 2)
+            payload[k]["trades_per_year"] = int(_tpy)
         _r = payload[k]["risk"] or {}
         print(k, "笔数", len(df), "月均占用", payload[k]["capital"]["overall"]["avg_month_capital_1"],
               "夏普", _r.get("sharpe"), "年化", _r.get("cagr"))
