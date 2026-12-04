@@ -135,7 +135,8 @@ def main():
         k6["entry_date"] = k6["entry_date"].astype(str)
         for r in k6.itertuples():
             k6_rows.append({
-                "c": r.code, "n": r.name, "b": "", "d": r.date, "e": r.entry_date,
+                "c": r.code, "n": r.name, "b": "", "d": r.date,
+                "e": ("" if (pd.isna(getattr(r, "entry_date", None)) or str(r.entry_date) in ("nan", "NaT")) else str(r.entry_date)),
                 "cl": None if pd.isna(r.close) else round(float(r.close), 2),
                 "en": None if pd.isna(r.entry) else round(float(r.entry), 3),
                 "r0": None if pd.isna(getattr(r, "r0", None)) else round(float(r.r0), 2),
@@ -170,7 +171,8 @@ def main():
             d1[c] = pd.to_numeric(d1[c], errors="coerce")
         for r in d1.itertuples():
             d1_rows.append({
-                "c": r.code, "n": r.name, "b": "", "d": r.date, "e": r.entry_date,
+                "c": r.code, "n": r.name, "b": "", "d": r.date,
+                "e": ("" if (pd.isna(getattr(r, "entry_date", None)) or str(r.entry_date) in ("nan", "NaT")) else str(r.entry_date)),
                 "cl": None if pd.isna(r.close) else round(float(r.close), 2),
                 "en": None if pd.isna(r.entry) else round(float(r.entry), 3),
                 "r0": None if pd.isna(getattr(r, "r0", None)) else round(float(r.r0), 2),
@@ -213,7 +215,8 @@ def main():
                 d2[c] = pd.to_numeric(d2[c], errors="coerce")
         for r in d2.itertuples():
             d2_rows.append({
-                "c": r.code, "n": r.name, "b": "", "d": r.date, "e": r.entry_date,
+                "c": r.code, "n": r.name, "b": "", "d": r.date,
+                "e": ("" if (pd.isna(getattr(r, "entry_date", None)) or str(r.entry_date) in ("nan", "NaT")) else str(r.entry_date)),
                 "cl": None if pd.isna(r.close) else round(float(r.close), 2),
                 "en": None if pd.isna(r.entry) else round(float(r.entry), 3),
                 "r0": None if pd.isna(getattr(r, "r0", np.nan)) else round(float(r.r0), 2),

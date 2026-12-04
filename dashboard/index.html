@@ -533,7 +533,7 @@ function render(){
       ? `<span class="hold">${r.hd === 0 ? "建仓当日" : "持" + r.hd + "日"}</span>` : "";
     return `<tr data-c="${r.c}" data-d="${r.d}">
       <td class="l">${r.n||""}</td><td class="l">${r.c}</td>
-      <td>${r.d}</td><td>${r.pd ? "待开盘" : r.e}</td>
+      <td>${r.d}</td><td>${r.pd ? "待开盘" : (r.e || "—")}</td>
       <td>${fmtNum(r.cl)}</td><td>${fmtNum(r.en,3)}</td>
       <td>${r.sh.toLocaleString()}</td>
       <td>${r.inv === null ? '—' : r.inv.toLocaleString()}</td>
@@ -707,7 +707,10 @@ function draw(){
   // ---- 交易标注：TradingView「Long Position」样式（盈利绿框 + 风险红框） ----
   (function drawTrade(){
     const r = VIEW.row;
-    if (!r || !r.e || r.en == null) return;
+    const _m = VIEW.marks[VIEW.active];
+    const _cur = _m ? _m.t : null;
+    // 只画「当前这条信号」的交易框：待开盘行没有建仓价，也不该残留上一笔的框
+    if (!r || !r.e || r.en == null || r.c !== VIEW.code || ( _cur && r.d !== _cur)) return;
     const ei = bars.findIndex(b => b[0] === r.e);
     if (ei < 0) return;
     const en = +r.en;
