@@ -164,7 +164,7 @@ def entry_exit(d, i, a, tp, sl):
            "stop": round(float(MA60[i] * (1 - a.stop_ma60)) * f, 3),
            "exit_ret": (np.nan if not finished else round(float(ret) * 100, 2)),
            "exit_day": int(ei - j + 1), "exit_way": way,
-           "r_now": r_now, "hold_days": int(n - 1 - j + 1)}
+           "r_now": r_now, "hold_days": int(n - 1 - j)}   # 持有天数：建仓当天=0，与 1日% 对齐
     row["r0"] = round(float(C[j] / entry - 1) * 100, 2)   # 建仓日收盘 vs 建仓价
     for key, h in (("r1", 1), ("r5", 5), ("r15", 15), ("r30", 30)):
         k = j + h

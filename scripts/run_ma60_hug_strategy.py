@@ -105,7 +105,7 @@ def entry_exit(d, i, a, near_n):
     row = {**base, "entry_date": dates[j], "entry": round(float(entry) * f, 3),
            "exit_ret": (np.nan if not finished else round(float(ret) * 100, 2)),
            "exit_day": int(ei - j + 1), "exit_way": way,
-           "r_now": r_now, "hold_days": int(n - 1 - j + 1),
+           "r_now": r_now, "hold_days": int(n - 1 - j),   # 持有天数：建仓当天=0
            "score": score_of(d, i, near_n)}
     row["r0"] = round(float(C[j] / entry - 1) * 100, 2)
     for key, h in (("r1", 1), ("r5", 5), ("r15", 15), ("r30", 30)):

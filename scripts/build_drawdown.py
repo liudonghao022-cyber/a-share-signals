@@ -54,11 +54,28 @@ def main():
     for col in (c for c in ("V3", "K7", "K6", "D1", "D2") if c in cur.columns):
         if col not in cur.columns:
             continue
-        eps = episodes(cur[col].values, dates)
+        eq = cur[col].values.astype(float)
+        eps = episodes(eq, dates)
+        # 本金口径：净值相对初始本金的最大亏损（非标准，仅回答「有没有亏到本金」）
+        init = float(eq[0])
+        rel = eq / init - 1
+        k = int(np.argmin(rel))
+        # 最长水下期：净值低于历史前高的最长连续天数
+        peak = np.maximum.accumulate(eq)
+        under = eq < peak
+        run = best = 0
+        for u in under:
+            run = run + 1 if u else 0
+            best = max(best, run)
         payload["strategies"].append({
             "key": col, "name": NAMES.get(col, col),
             "max_dd": eps[0]["dd"] if eps else 0,
             "episodes": eps,
+            "init": round(init, 2),
+            "init_dd": round(float(rel[k]) * 100, 2),
+            "init_dd_date": dates[k],
+            "init_low": round(float(eq[k]), 2),
+            "underwater_days": int(best),
         })
         for e in eps:
             rows.append({"策略": NAMES.get(col, col), **e})
