@@ -157,6 +157,8 @@ td{white-space:nowrap}
       <button id="fminus" title="表格字号变小">A-</button>
       <button id="fplus" title="表格字号变大">A+</button>
       <button id="upd" title="抓最新行情 → 重算信号 → 刷新看板">⟳ 更新数据</button>
+      <button id="selfchk" title="点一下：自动点 5 行，检查右侧图表是否跟着变">自检同步</button>
+      <span id="build" style="font-size:11px;color:#9ca3af;margin-left:6px"></span>
     </div></div>
 </section>
 
@@ -1751,6 +1753,39 @@ function useStrategy(mode){
   if (!el) return;
   el.value = m;
   el.dispatchEvent(new Event("change"));
+})();
+</script>
+<script>
+(function(){
+  const B = "2026-12-04 17:45";
+  const el = document.getElementById("build");
+  if (el) el.textContent = "build " + B;
+
+  document.getElementById("selfchk").onclick = async () => {
+    const bar = document.getElementById("updbar");
+    const show = (t, ok) => {
+      bar.style.display = "block";
+      bar.textContent = t;
+      bar.style.background = ok === null ? "#eef6ff" : (ok ? "#ecfdf5" : "#fef2f2");
+      bar.style.color = ok === null ? "#1e3a8a" : (ok ? "#065f46" : "#991b1b");
+    };
+    show("自检中：逐行点击，比对右侧信息卡…", null);
+    const rows = [...document.querySelectorAll("#tb tr[data-c]")].slice(0, 5);
+    if (!rows.length){ show("自检失败：当前表格没有行", false); return; }
+    const bad = [], okList = [];
+    for (const tr of rows){
+      tr.click();
+      await new Promise(r => setTimeout(r, 700));
+      const txt = document.getElementById("cinfo").innerText.replace(/\s+/g, " ");
+      const hit = txt.includes(tr.dataset.c) && txt.includes(tr.dataset.d);
+      (hit ? okList : bad).push(tr.dataset.c + "/" + tr.dataset.d);
+    }
+    if (!bad.length){
+      show(`✅ 自检通过：${okList.length} 行点击后，右侧都切到了对应信号（${okList.join("，")}）`, true);
+    } else {
+      show(`❌ 自检失败：这些行右侧没跟上 —— ${bad.join("，")}`, false);
+    }
+  };
 })();
 </script>
 </body>
