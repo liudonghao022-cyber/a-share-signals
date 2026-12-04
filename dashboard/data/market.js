@@ -1,0 +1,1 @@
+window.__MARKET={"date":"2026-12-04","index":3095459.0,"ma200":3551561.0,"ok":false,"filter":false};

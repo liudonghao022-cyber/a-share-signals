@@ -1,0 +1,8 @@
+﻿*.pyc
+__pycache__/
+logs/
+dashboard/data/bars/
+dashboard/port.txt
+data/bars/
+output/图表/*.svg
+

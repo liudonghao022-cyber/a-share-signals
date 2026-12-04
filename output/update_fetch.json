@@ -1,0 +1,16 @@
+{
+ "source": "yahoo",
+ "target": "2026-12-04",
+ "latest": "2026-12-04",
+ "symbols": 5221,
+ "rows_written": 182663,
+ "stats": {
+  "yahoo": 5220,
+  "readerr": 1
+ },
+ "fails": [
+  "601229.SS\treaderr"
+ ],
+ "elapsed_sec": 429.7,
+ "ts": "2026-12-04 10:52:29"
+}

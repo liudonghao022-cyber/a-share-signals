@@ -1,0 +1,13 @@
+{
+ "state": "ok",
+ "step": 21,
+ "total": 21,
+ "step_name": "完成",
+ "message": "更新成功，数据日期 2026-12-04",
+ "started": "2026-12-04 10:45:18",
+ "log": "logs\\daily_update_20261204_104518.log",
+ "last_data_date": "2026-12-04",
+ "ts": "2026-12-04 11:22:01",
+ "progress": "21/21",
+ "finished": "2026-12-04 11:22:01"
+}
