@@ -1012,6 +1012,15 @@ function renderInfo(){
   const rec = RAW.find(r => r.c === VIEW.code && r.d === m.t);
   if (!rec){ $("cinfo").innerHTML = ""; return; }
   VIEW.row = rec;
+  // 这条信号的日期不在 K 线数据里（数据没刷新到）→ 直接提示，别默默显示旧行情
+  if (!VIEW.marks.some(m => m.t === rec.d)){
+    $("cinfo").innerHTML = `<h3>${rec.c} <span style="font-weight:400;color:#6b7280">${rec.n || ""}</span></h3>
+      <div style="color:#b45309;font-size:13px;margin-top:6px">
+      ⚠️ 这条信号（${rec.d}）的 K 线数据还没生成/已过期。<br>
+      处理：点右上角「⟳ 更新数据」重建，或告诉我这只股票代码。</div>`;
+    draw();
+    return;
+  }
   // 视野对准「建仓前 30 根 ~ 出场后 10 根」
   (function focusTrade(){
     const ei = VIEW.bars.findIndex(b => b[0] === rec.e);

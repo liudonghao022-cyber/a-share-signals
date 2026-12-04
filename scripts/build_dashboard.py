@@ -280,6 +280,11 @@ def main():
         d1f = d1f.assign(entry_date=d1f["e"], pattern="MA60回踩", pct=d1f["pc"], vr=d1f["vr"],
                          score=d1f["s"], name=d1f["n"], code=d1f["c"], date=d1f["d"])
         frames.append(d1f[["code", "date", "entry_date", "pattern", "pct", "vr", "score", "name"]])
+    if "d2_rows" in dir() and d2_rows:
+        d2f = pd.DataFrame(d2_rows)
+        d2f = d2f.assign(entry_date=d2f["e"], pattern="MA60缠绕", pct=d2f["pc"], vr=d2f["vr"],
+                         score=d2f["s"], name=d2f["n"], code=d2f["c"], date=d2f["d"])
+        frames.append(d2f[["code", "date", "entry_date", "pattern", "pct", "vr", "score", "name"]])
     if k6_rows:
         k6f = pd.DataFrame(k6_rows)
         k6f = k6f.assign(entry_date=k6f["e"], pattern="早晨之星", pct=0.0, vr=0.0,
