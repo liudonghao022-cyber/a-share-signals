@@ -291,10 +291,11 @@ td{white-space:nowrap}
         列多的时候调小一点就能把 <b>0日%~30日%</b> 全部露出来</dd>
     <dt>退出列颜色</dt><dd><b style="color:#dc2626">红色=止盈</b>、<b style="color:#16a34a">绿色=止损/结构止损</b>、
         <b style="color:#6b7280">灰色=到期</b>；鼠标悬停显示该笔收益，点击行后右侧 K 线会标出具体出场日</dd>
-    <dt>K 线交易标注</dt><dd>点某一行后，K 线上会画：<b>建仓价</b>（黑实线）、
-        <b>+8% 止盈价</b>（红虚线）、<b>止损价</b>（绿虚线，结构止损用实际成交价反推）、
-        <b>买</b>三角（建仓日）、以及出场日的圆点与「止盈/止损/到期 + 日期」；
-        浅蓝色底是持仓区间</dd>
+    <dt>K 线交易标注</dt><dd>点某一行后，K 线上会画：<b>绿色盈利框</b>（建仓价 → +8% 目标价）、
+        <b>红色风险框</b>（建仓价 → 止损价，结构止损用实际成交价反推）、
+        三条边线（Target / Entry / Stop 带价格与百分比）、建仓日竖虚线、
+        <b>买</b>三角与出场日圆点（标「止盈/止损/到期 + 日期」）；
+        框的宽度 = 这笔的实际持有天数</dd>
     <dt>0日%</dt><dd><b>建仓日当天</b>的涨跌幅：<code>建仓日收盘 ÷ 建仓价 − 1</code>。开盘买入、当天收盘的浮盈浮亏；A股 T+1 当天不能卖，所以这是「当日盯市」而不是可兑现收益</dd>
     <dt>1日 / 5日 / 15日 / 30日 %</dt><dd>从建仓价到「建仓日之后第 N 个交易日收盘」的涨跌幅（复权口径，含分红送股）</dd>
     <dt>清仓收益(N日)</dt><dd>这一笔<b>已了结</b>的盈亏：<code>买入股数 × 建仓价 × 收益率</code>。没满 N 日的信号显示 —，不计入合计</dd>
@@ -701,7 +702,7 @@ function draw(){
     CTX.stroke();
   });
 
-  // ---- 交易标注：建仓 / 止盈 / 止损（TradingView Long 风格） ----
+  // ---- 交易标注：TradingView「Long Position」样式（盈利绿框 + 风险红框） ----
   (function drawTrade(){
     const r = VIEW.row;
     if (!r || !r.e || r.en == null) return;
@@ -713,42 +714,72 @@ function draw(){
     const way = String(r.exw || "");
     if ((way.includes("结构") || way.includes("跌破")) && r.ex != null) sl = en * (1 + (+r.ex) / 100);
     const exitIdx = (r.exd != null && r.exd > 0) ? Math.min(ei + r.exd, bars.length - 1) : (i1 - 1);
-    const x1 = X(ei), x2 = X(Math.min(exitIdx, i1 - 1));
-    // 持仓区间底色
-    CTX.fillStyle = "rgba(37,99,235,.06)";
-    CTX.fillRect(x1, padT, Math.max(2, x2 - x1), priceH);
+    const x1 = X(ei), x2 = X(Math.max(exitIdx, ei + 1));
+    const w = Math.max(3, x2 - x1);
+    const yEn = Y(en), yTp = Y(tp), ySl = Y(sl);
 
-    const hline = (price, color, label, dash) => {
-      const y = Y(price);
-      if (y < padT || y > padT + priceH) return;
-      CTX.save(); CTX.setLineDash(dash || []); CTX.strokeStyle = color; CTX.lineWidth = 1.3;
-      CTX.beginPath(); CTX.moveTo(x1, y); CTX.lineTo(Math.max(x2, x1 + 10), y); CTX.stroke();
-      CTX.restore();
-      CTX.font = "11px sans-serif"; CTX.textAlign = "left"; CTX.fillStyle = color;
-      CTX.fillText(label, Math.max(x2, x1 + 10) + 4, y);
+    // 盈利区（entry → target）
+    CTX.fillStyle = "rgba(38,166,154,.20)";
+    CTX.fillRect(x1, yTp, w, yEn - yTp);
+    CTX.strokeStyle = "rgba(38,166,154,.85)"; CTX.lineWidth = 1;
+    CTX.strokeRect(x1, yTp, w, yEn - yTp);
+    // 风险区（entry → stop）
+    CTX.fillStyle = "rgba(239,83,80,.18)";
+    CTX.fillRect(x1, yEn, w, ySl - yEn);
+    CTX.strokeStyle = "rgba(239,83,80,.85)";
+    CTX.strokeRect(x1, yEn, w, ySl - yEn);
+
+    // 三条边线延伸到右侧，方便读价
+    const ext = (y, color) => {
+      CTX.strokeStyle = color; CTX.lineWidth = 1.2;
+      CTX.beginPath(); CTX.moveTo(x1, y); CTX.lineTo(W - padR, y); CTX.stroke();
     };
-    hline(tp, "#dc2626", "+8% " + tp.toFixed(2), [5, 4]);
-    hline(en, "#111827", "建仓 " + en.toFixed(2), []);
-    hline(sl, "#16a34a", "止损 " + sl.toFixed(2), [5, 4]);
+    ext(yTp, "#26a69a"); ext(yEn, "#111827"); ext(ySl, "#ef5350");
 
-    // 入场三角
-    const yEn = Y(en);
+    // 入场上沿竖线
+    CTX.strokeStyle = "rgba(17,24,39,.35)"; CTX.setLineDash([4, 4]);
+    CTX.beginPath(); CTX.moveTo(x1, padT); CTX.lineTo(x1, padT + priceH); CTX.stroke();
+    CTX.setLineDash([]);
+
+    // 标签：放在框内左侧，避免压住右侧 K 线
+    const lab = (y, text, color) => {
+      CTX.font = "11px sans-serif"; CTX.textAlign = "left"; CTX.textBaseline = "middle";
+      const tw = CTX.measureText(text).width + 8;
+      CTX.fillStyle = "rgba(255,255,255,.90)";
+      CTX.fillRect(x1 + 3, y - 8, tw, 16);
+      CTX.fillStyle = color; CTX.fillText(text, x1 + 7, y);
+    };
+    lab(yTp, "Target " + tp.toFixed(2) + " (+8.0%)", "#00897b");
+    lab(yEn, "Entry " + en.toFixed(2), "#111827");
+    lab(ySl, "Stop " + sl.toFixed(2) + " (" + (((sl / en) - 1) * 100).toFixed(1) + "%)", "#c62828");
+
+    // 框内百分比
+    CTX.font = "bold 12px sans-serif"; CTX.textAlign = "center"; CTX.textBaseline = "middle";
+    if (yEn - yTp > 16){
+      CTX.fillStyle = "#00796b";
+      CTX.fillText("+8.0%", x1 + w / 2, (yEn + yTp) / 2);
+    }
+    if (ySl - yEn > 16){
+      CTX.fillStyle = "#c62828";
+      CTX.fillText((((sl / en) - 1) * 100).toFixed(1) + "%", x1 + w / 2, (yEn + ySl) / 2);
+    }
+
+    // 入场 / 出场标记
     CTX.fillStyle = "#2563eb";
-    CTX.beginPath(); CTX.moveTo(x1, yEn - 9); CTX.lineTo(x1 - 5, yEn - 17);
-    CTX.lineTo(x1 + 5, yEn - 17); CTX.closePath(); CTX.fill();
-    CTX.font = "10px sans-serif"; CTX.textAlign = "center"; CTX.fillStyle = "#2563eb";
-    CTX.fillText("买 " + r.e.slice(5), x1, yEn - 20);
+    CTX.beginPath(); CTX.moveTo(x1, yEn - 8); CTX.lineTo(x1 - 5, yEn - 16);
+    CTX.lineTo(x1 + 5, yEn - 16); CTX.closePath(); CTX.fill();
+    CTX.font = "10px sans-serif"; CTX.textAlign = "center"; CTX.textBaseline = "alphabetic";
+    CTX.fillStyle = "#1d4ed8"; CTX.fillText("买 " + r.e.slice(5), x1, yEn - 19);
 
-    // 出场标记
     if (r.exd != null && r.exd > 0){
       const bx = X(Math.min(ei + r.exd, i1 - 1));
       const day = bars[Math.min(ei + r.exd, bars.length - 1)];
       const yEx = Y(day ? day[4] : en);
-      const col = way === "止盈" ? "#dc2626" : (way.includes("止损") || way.includes("跌破") ? "#16a34a" : "#6b7280");
-      CTX.strokeStyle = col; CTX.lineWidth = 2;
-      CTX.beginPath(); CTX.arc(bx, yEx, 4.5, 0, Math.PI * 2); CTX.stroke();
-      CTX.fillStyle = col; CTX.beginPath(); CTX.arc(bx, yEx, 2, 0, Math.PI * 2); CTX.fill();
+      const col = way === "止盈" ? "#c62828" : (way.includes("止损") || way.includes("跌破") ? "#00897b" : "#6b7280");
+      CTX.fillStyle = col;
+      CTX.beginPath(); CTX.arc(bx, yEx, 4, 0, Math.PI * 2); CTX.fill();
       CTX.font = "10px sans-serif"; CTX.textAlign = "center";
+      CTX.fillStyle = col;
       CTX.fillText(way + " " + (day ? day[0].slice(5) : ""), bx, yEx + (yEx > padT + priceH / 2 ? 16 : -10));
     }
   })();
