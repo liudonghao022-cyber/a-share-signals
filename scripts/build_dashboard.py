@@ -44,6 +44,26 @@ def load_bars(path):
     })
 
 
+
+def _write_gz_js(path):
+    """给大 js 再写一份 .gz，供 serve.py 直接返回 gzip。"""
+    import gzip
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        with gzip.open(path + ".gz", "wb", compresslevel=6) as g:
+            g.write(raw)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _dump_js(path, var, payload):
+    with io.open(path, "w", encoding="utf-8") as f:
+        f.write(f"window.{var}=")
+        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+        f.write(";")
+    _write_gz_js(path)
+
 def main():
     import argparse
     ap = argparse.ArgumentParser()

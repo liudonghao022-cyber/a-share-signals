@@ -493,7 +493,9 @@ function renderStats(h,cap){
   const totAll=total+floatTotal;
   const rateDone=invDone?total/invDone*100:null;
   const rateAll=invAll?totAll/invAll*100:null;
-  const best=vals.length?Math.max(...vals):null, worst=vals.length?Math.min(...vals):null;
+  // 用 reduce 代替 Math.max(...vals)：14 万行时 spread 会爆栈
+  const best = vals.length ? vals.reduce((a, b) => (b > a ? b : a), -Infinity) : null;
+  const worst = vals.length ? vals.reduce((a, b) => (b < a ? b : a), Infinity) : null;
   const money=v=>`${v>=0?"+":""}${v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})}`;
   const pct=v=>v===null?"—":`${v>0?"+":""}${v.toFixed(3)}%`;
   $("stats").innerHTML=`
@@ -1553,6 +1555,7 @@ function useStrategy(mode){
   else RAW = v3.filter(r => !String(r.tp||"").includes("突破回踩"));   // V3 = 路径A（含红三兵）
   PATS = (mode === "k6") ? PATS_K6.slice()
        : (mode === "d1") ? ["MA60回踩"]
+       : (mode === "d2") ? ["MA60缠绕"]
        : ((mode === "k7") ? ["突破回踩"] : PATS_V3.slice());
   buildChips();
   // 早晨之星没有总分/量比等 V3 字段，隐藏对应筛选

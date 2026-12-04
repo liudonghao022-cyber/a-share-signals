@@ -28,6 +28,37 @@ PROC = {"p": None, "started": 0.0}
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def _serve_gzip_if_possible(self):
+        """大 js/csv 预压缩版优先（浏览器带 Accept-Encoding: gzip 时）。"""
+        if "gzip" not in (self.headers.get("Accept-Encoding") or ""):
+            return False
+        rel = self.path.split("?")[0].lstrip("/")
+        if not rel:
+            return False
+        fp = os.path.join(ROOT, rel.replace("/", os.sep))
+        gz = fp + ".gz"
+        if not (os.path.exists(gz) and os.path.exists(fp)):
+            return False
+        try:
+            size = os.path.getsize(gz)
+            self.send_response(200)
+            ctype = "application/javascript; charset=utf-8" if fp.endswith(".js") else "text/plain; charset=utf-8"
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with open(gz, "rb") as f:
+                while True:
+                    chunk = f.read(1 << 20)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=ROOT, **kw)
 
@@ -88,6 +119,8 @@ class Handler(SimpleHTTPRequestHandler):
         return {"ok": True, "pid": p.pid}
 
     def do_GET(self):
+        if self._serve_gzip_if_possible():
+            return
         path = self.path.split("?")[0]
         if path.startswith("/api/status"):
             return self._json(self._status())
