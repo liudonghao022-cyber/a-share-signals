@@ -1,8 +1,21 @@
-﻿*.pyc
+# 生成物不入库（可随时用 scripts/daily_update.py 重建）
+output/
+dashboard/data/
+dashboard/条件说明.html
+data/bars/
+data/*.csv
+archive/**/*.xlsx
+archive/**/*.csv
+*.xlsx
+*.svg
+
+# 运行时
+*.pyc
 __pycache__/
 logs/
-dashboard/data/bars/
 dashboard/port.txt
-data/bars/
-output/图表/*.svg
 
+# 只保留的文档/代码
+!README.md
+!系统说明_V3落地A股.md
+!说明/
