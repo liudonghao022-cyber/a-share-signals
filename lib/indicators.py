@@ -148,9 +148,38 @@ def build(df, p):
     # ⑫ 成交量确认（可选）：T 日量比 ≥ k6_min_vr
     _vr_min = float(getattr(p, "k6_min_vr", 0) or 0)
     _k12 = (d["vr"] >= _vr_min) if _vr_min > 0 else pd.Series(True, index=d.index)
-    # A股 版：只用 ①~⑦（美股后来加的 ⑧MACD / ⑨实体比 / ⑩跳空 / ⑪下影比 / ⑫量比 不用）
-    _k2b = ((o1 - c1).abs() / c1.replace(0, np.nan) <= p.k6_body2)   # 星线：小实体
-    _k6m = _k1 & _k2 & _k2b.fillna(False) & _k3 & _k4 & _k5 & _k6 & _k7 & _k8
+    # ⑬ T 日涨幅下限（可选）
+    _gain_min = float(getattr(p, "k6_min_gain", 0) or 0)
+    _k13 = ((C / d["O"] - 1) >= _gain_min) if _gain_min > 0 else pd.Series(True, index=d.index)
+    # ---- 以下为 2026-12-08 从美股仓库移植的最新口径（K6 双通道）----
+    #   标准通道   = 原 ⑤⑦⑪ 三条硬比例（前后不破低 / 星线下影≥2×实体 / 下影≥0.7×两边实体）
+    #   低点替代通道 = 只要中间星线最低价「严格低于」左右两根最低价，就承认这个早晨之星，
+    #                 不再拿「下影线要够长、两边低点要抬高 75%」去卡它。
+    #                 其余 ①②③④⑥⑧⑨⑩⑫⑬ 一律照旧全中，不额外放宽。
+    _core6 = (_k1 & _k2 & _k3 & _k4 & _k6 & _k8
+              & _k9.fillna(False) & _k10.fillna(False) & _k12 & _k13)
+    _k5f, _k7f, _k11f = _k5.fillna(False), _k7.fillna(False), _k11.fillna(False)
+    _std6 = _k5f & _k7f & _k11f
+    # 落盘各条判定值，供「放开前后 / 多档对比」离线筛子集，不用重跑全市场
+    d["K6_K5OK"] = _k5f
+    d["K6_K7OK"] = _k7f
+    d["K6_K10OK"] = _k11f
+    d["K6_STD"] = _std6
+    _eps = float(getattr(p, "k6_low_alt_eps", 0) or 0)
+    if _eps > 0:
+        _low_alt = ((l1 <= l2 * (1 - _eps)) & (l1 <= L * (1 - _eps))).fillna(False)
+    else:
+        _low_alt = ((l1 < l2) & (l1 < L)).fillna(False)
+    _alt_mode = str(getattr(p, "k6_low_alt_mode", "full")).lower()
+    # keep5：⑤「前后不破低」仍要满足，只豁免 ⑦⑪ 两条影线/实体比例
+    # full ：⑤⑦⑪ 全部豁免，只留「星线最低价低于左右两根」
+    _alt_ok = (_k5f & _low_alt) if _alt_mode == "keep5" else _low_alt
+    if getattr(p, "k6_low_alt", False):
+        _k6m = (_core6 & (_std6 | _alt_ok)).fillna(False)
+        d["K6_ALT"] = (_core6 & _alt_ok & ~_std6).fillna(False)
+    else:
+        _k6m = (_core6 & _std6).fillna(False)
+        d["K6_ALT"] = pd.Series(False, index=d.index)
     if p.k6_vol_shrink:
         _k6m = _k6m & (V.shift(1) < d["VMA5"].shift(1) * p.k6_vol_shrink)
 
@@ -255,12 +284,21 @@ def build(df, p):
         d["brk_top"] = top
 
         def chain(plat_mask):
-            brk = ((C > top * (1 + p.break_min_pct)) & plat_mask).fillna(False)
+            # 2026-12-08 从美股移植：突破幅度设上限（冲太猛的突破多是情绪单，回踩不成立）
+            _maxbrk = float(getattr(p, "k7_max_brk", 9) or 9)
+            brk = ((C > top * (1 + p.break_min_pct))
+                   & (C <= top * (1 + _maxbrk)) & plat_mask).fillna(False)
             lvl = top.where(brk)
             level = lvl.ffill(limit=max(0, W - 1)).shift(1)
             lo_lvl = bot.where(brk).ffill(limit=max(0, W - 1)).shift(1)   # 箱体下沿（结构止损位）
+            _ma60 = C.rolling(60).mean()
+            _vr = V / d["VMA5"].replace(0, np.nan)
             raw = (level.notna() & (L <= level * (1 + p.retest_band))
-                   & (C >= level) & yang & (d["pct"] >= p.k7_confirm_pct)).fillna(False)
+                   & (C >= level) & yang & (d["pct"] >= p.k7_confirm_pct)
+                   # 防假突破①：要站在 MA60 上方一定距离（贴地的突破多是假的）
+                   & (C >= _ma60 * (1 + float(getattr(p, "k7_min_ma60", 0) or 0)))
+                   # 防假突破②：确认日缩量（放量回踩多是出货）
+                   & (_vr <= float(getattr(p, "k7_max_vr", 9) or 9))).fillna(False)
             return brk, level, raw, lo_lvl
 
         brk_s, level_s, raw_s, low_s = chain(plat_s)

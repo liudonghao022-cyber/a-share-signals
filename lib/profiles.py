@@ -89,6 +89,14 @@ class Profile:
     k6_open_low: float = 0.02
     k6_drop: tuple = ()          # 关闭的 K6 条款（A股 归因：r2/r8/r11/r12）
     k6_vol_shrink: float = 0.95
+    # ---- 2026-12-08 从美股移植的 K6 双通道 / K7 防假突破参数 ----
+    k6_low_alt: bool = False          # 低点替代通道（星线最低价低于左右两根即认）
+    k6_low_alt_mode: str = "full"     # full=⑤⑦⑪ 全豁免 / keep5=只豁免 ⑦⑪
+    k6_low_alt_eps: float = 0.0       # >0 时要求星线最低价比左右两根低至少该比例
+    k6_min_gain: float = 0.0          # ⑬ T 日涨幅下限（0=不用）
+    k7_max_brk: float = 0.03          # K7 突破幅度上限（超过视为冲太猛）
+    k7_min_ma60: float = 0.045        # K7 确认日收盘距 MA60 至少 +4.5%
+    k7_max_vr: float = 2.0            # K7 确认日量比上限（缩量回踩）
     k7_relax_pos: float = 0.70
     k7_relaxed_score: int = 70
     break_min_pct: float = 0.02
@@ -166,7 +174,17 @@ PROFILE_V3 = replace(
     retest_min_bars=252,
     k7_cool=5,
     # 2026-12-01：K6 退回 A股 8 条版（k6_drop 机制已停用）
+    # 2026-12-08：改为「美股仓库最新版」——K6 双通道（标准 ∨ 低点替代）+ K7 三道防假突破
     k6_drop=(),
+    k6_low_alt=True,
+    k6_low_alt_mode="full",
+    k6_low_alt_eps=0.02,
+    k6_min_vr=0.9,
+    k6_min_gain=0.0,
+    k6_vol_shrink=0.0,        # 美股 2026-12 已取消「T-1 缩量」要求
+    k7_max_brk=0.030,
+    k7_min_ma60=0.045,
+    k7_max_vr=2.00,
     max_turnover=0.05,        # 换手 ≥5% 剔除（实验台：剩余均值 0.81→1.05）
     require_2_3=False,        # V3 只做打分参考，不硬卡
     use_market_ma=False,      # 2026-11-30 起先关闭 MA200 过滤（信号全量输出）
