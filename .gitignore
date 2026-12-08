@@ -19,3 +19,6 @@ dashboard/port.txt
 !README.md
 !移植说明_20261208.md
 !回测报告_移植版_20261208.md
+
+# 工具目录（会话记忆等）
+.workbuddy/
