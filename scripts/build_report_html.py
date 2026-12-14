@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
-"""生成 A股 版「7 策略 + 高胜率组合」HTML 回测评估报告。
+"""生成 A股 版「8 策略 + 高胜率组合」HTML 回测评估报告。
 
 版式对齐 C:/Users/Mr.Liu/Desktop/美股7策略5年回测报告_20261208.html：
 hero / 成本切换 / KPI / 主表 / 净值曲线 / 分年热力表 / 结论 / 规则速查。
 
+口径 = 美股 us-stock-signals 定稿版（R8 状态路由），SPY 换成上证指数。
 主区间 = 近 5 年（2021-12-08 ~ 最新），另附全历史 2005–2026 汇总表。
 
 用法: python scripts/build_report_html.py
-输出: 回测报告_A股_20261208.html（项目根目录）
+输出: 回测报告_A股_20261214.html（项目根目录）
 """
 import io
 import json
@@ -32,7 +33,8 @@ COSTS = ["0", "0.3", "0.5"]
 MAXD = 30
 
 COLORS = {"v3": "#2563eb", "k7": "#7c3aed", "k6": "#059669", "d1": "#d97706",
-          "d2": "#0891b2", "daily": "#dc2626", "rebound": "#ea580c", "combo": "#db2777"}
+          "d2": "#0891b2", "daily": "#dc2626", "rebound": "#ea580c",
+          "sweep": "#0d9488", "combo": "#db2777"}
 
 META = {
     "v3": ("V3 多头突破（路径 A）", "V3 路径A",
@@ -54,10 +56,15 @@ META = {
               "21 特征滚动逻辑回归（walk-forward，纯 numpy），强市取前 8 / 弱市前 3，形态+过热+量能三重过滤",
               "+8% 止盈 / −15% 止损 / 30 日到期"),
     "rebound": ("弱市反弹（独立）", "弱市反弹",
-                "等权指数 < MA200 时，深跌 + 止跌 K 线 + 量能确认，2R 止盈配结构止损",
+                "等权或上证任一 < MA200 时，深跌（距MA200≤−20%）+ 短期急跌（20日≤−12% 或 RSI≤30）"
+                "+ 止跌 K 线 + 量能确认，2R 止盈配结构止损",
                 "2R 止盈 / 信号日最低价 −0.3×ATR 结构止损 / 10 日到期，单笔硬顶 +8%"),
-    "combo": ("★ 高胜率组合（衍生）", "高胜率组合",
-              "D2 = D1 → K6 → V3 → K7 → 每日精选 → 弱市反弹 按优先级排队，每天取前 3 只，不产生新信号",
+    "sweep": ("流动性扫荡（SMC 日线代理）", "流动性扫荡",
+              "前 20 日低点被刺破后收复 + 长下影 ≥0.4 + 收阳 + 量比 ≥1.2（扫止损取流动性后反转）",
+              "+8% 止盈 / −15% 止损 / 30 日到期"),
+    "combo": ("★ 高胜率组合（R8 状态路由）", "高胜率组合",
+              "上证 > MA200 强市：D2→扫荡→K6→V3→K7→每日精选→D1；弱市：反弹→D2→K6→V3→每日精选→D1；"
+              "每天取前 3 只，不产生新信号",
               "完全沿用来源策略原档，组合不改任何止盈止损"),
 }
 
@@ -162,6 +169,16 @@ def load_all(d):
         rb = rb.drop(columns=[c for c in ("entry_date", "entry") if c in rb.columns])
         rb = rb.merge(p, on=["code", "date"], how="left")
         out["rebound"] = rb
+
+    # --- 流动性扫荡：有出场，补路径 ---
+    sw = rd("流动性扫荡_信号.csv")
+    if len(sw):
+        sw["date"] = sw["date"].astype(str)
+        sw["need_exit"] = False
+        p = build_extra_paths(d, sw)
+        sw = sw.drop(columns=[c for c in ("entry_date", "entry") if c in sw.columns])
+        sw = sw.merge(p, on=["code", "date"], how="left")
+        out["sweep"] = sw
 
     # --- 组合：读已有 CSV，路径从其它策略按 (code,date) 借 ---
     cb = rd("高胜率组合_信号.csv")
@@ -317,7 +334,7 @@ def main():
 
     strategies = []
     full_rows = []
-    for key in ("v3", "k7", "k6", "d1", "d2", "daily", "rebound", "combo"):
+    for key in ("v3", "k7", "k6", "d1", "d2", "daily", "rebound", "sweep", "combo"):
         t = pools.get(key)
         if t is None or not len(t):
             continue
@@ -395,11 +412,42 @@ def main():
         bench["yearly"][y] = round(float((eqb[idxs[-1]] / eqb[i0] - 1) * 100), 2)
 
     nb = len([f for f in os.listdir(d.bars) if f.endswith(".csv.gz")]) if os.path.isdir(d.bars) else 0
+
+    # ---- 组合优先级档位对照（A股 适配问题：照搬 R8 在本市场不是最优）----
+    ALT_LABEL = {
+        "": ("R8 状态路由（美股定稿原样）", True),
+        "_r8a_top3": ("R8-A 弱市反弹降级", False),
+        "_r8c_top3": ("R8-C 弱市不放反弹", False),
+        "_r8d_top3": ("R8-D 扫荡+反弹都不放", False),
+        "_d1_top3": ("D1 优先（不分状态）", False),
+        "_new_top3": ("D2=D1 优先（12-05 旧档）", False),
+        "_old_top3": ("旧固定优先级", False),
+        "_new_top5": ("D2=D1 优先 / 每天5只", False),
+    }
+    combo_alt = []
+    for suf, (lab, is_prod) in ALT_LABEL.items():
+        t = rd(f"高胜率组合_信号{suf}.csv")
+        if not len(t):
+            continue
+        t["entry_date"] = t["entry_date"].astype(str)
+        w5 = t[t["entry_date"] >= START]
+        if not len(w5):
+            continue
+        combo_alt.append(dict(
+            label=lab, prod=is_prod,
+            n=int(len(t)), wr=round(float((t["net_ret"] > 0).mean()) * 100, 2),
+            mean=round(float(t["net_ret"].mean()), 3),
+            n5=int(len(w5)), wr5=round(float((w5["net_ret"] > 0).mean()) * 100, 2),
+            mean5=round(float(w5["net_ret"].mean()), 3),
+        ))
+    combo_alt.sort(key=lambda x: (-x["mean5"]))
+
     data = dict(
         meta=dict(start=cal_win[0], end=end, trading_days=len(cal_win), universe_count=nb,
                   generated_at=datetime.now().strftime("%Y-%m-%d"), market="A股",
                   cost_note="双边成本含佣金+印花税+滑点"),
-        bench=bench, dates=dates, strategies=strategies, full=full_rows)
+        bench=bench, dates=dates, strategies=strategies, full=full_rows,
+        combo_alt=combo_alt)
 
     with io.open(cache, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
@@ -411,7 +459,7 @@ def render(data):
     with io.open(tpl, encoding="utf-8") as f:
         html = f.read()
     html = html.replace("/*__DATA__*/", "const DATA = " + json.dumps(data, ensure_ascii=False) + ";")
-    op = os.path.join(BASE, "回测报告_A股_20261208.html")
+    op = os.path.join(BASE, "回测报告_A股_20261214.html")
     with io.open(op, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"\n已写入 {op}")

@@ -1,30 +1,34 @@
 # -*- coding: utf-8 -*-
 """高胜率组合（combo）—— 每天从全部策略里按优先级选最多 N 只。
 
-移植自 美股/scripts/build_combo_dashboard.py（us-stock-signals 69999e9），
-差异只有取数方式：美股版读 dashboard/data/*.js，本版直接读 output/ 下的 CSV，
-因为 A股 还没移植 build_daily_model_dashboard / build_rebound_dashboard，
-没有 signals_daily.js / signals_rebound.js。
+对齐 美股/scripts/build_combo_dashboard.py 的 **R8 状态路由** 定稿口径
+（us-stock-signals @ bd6f90a，2026-12-13 用户定稿）。唯一差别是取数方式：
+美股版读 dashboard/data/*.js，本版直接读 output/ 下的 CSV（A股 不产 signals_*.js）。
 
-优先级（用户 2026-12-05 指定，--prio new，默认）：
-    D2 = D1 → K6 → V3 → K7 → 每日精选 → 弱市反弹
-旧口径（--prio old）：D2 → K6 → V3 → K7 → D1 → 每日精选 → 弱市反弹
+优先级（默认 --prio r8）：
+    强市（上证 > MA200）: D2 → 扫荡SWEEP → K6 → V3 → K7 → 每日精选 → D1(垫底)
+    弱市（上证 < MA200）: 弱市反弹 → D2 → K6 → V3 → 每日精选 → D1(垫底)
+市场状态读 output/市场状态_上证.csv 的 ok 列（美股原版读 市场状态_spy.csv）。
+弱市不停手，只换源。同级内 score 降序，同分按建仓价降序。
+**SPY/上证 > MA200 只用于换排序，不是开仓闸门**；D1 强弱市一律垫底补位。
+
+对照档（不展示，只留档）：
+  --prio old  旧固定优先级 D2 → K6 → V3 → K7 → D1 → DAILY → REBOUND
+  --prio new  2026-12-05 A股 自定档 D2 = D1 → K6 → V3 → K7 → DAILY → REBOUND
+  --prio d1   D1 优先试验档
 
 出场规则一律沿用各来源策略自己的档位，组合不改任何止盈止损：
-    V3 / D1 / D2 / K6  : 用各自 CSV 里已经算好的 exit_ret
-    每日精选           : 本脚本按 8% / -15% / 30 日 模拟（与 run_daily_model 的「8%档」同口径）
-    弱市反弹            : 用 build_weak_rebound.py 算好的 2R 止盈 / 结构止损 / 10 日
+    V3 / D1 / D2 / K6 / 扫荡 / 反弹 : 用各自 CSV 里已经算好的 exit_ret
+    每日精选                        : 本脚本按 8% / -15% / 30 日 模拟（A股 T+1）
 
 净收益 = 毛收益 − 双边成本 0.3%。
 
 用法:
-  python scripts/build_combo.py              # 每天 3 只（生产档）
+  python scripts/build_combo.py              # R8 状态路由，每天 3 只（生产档）
   python scripts/build_combo.py --top 5      # 对照
   python scripts/build_combo.py --prio old   # 旧优先级对照
 输出:
-  output/高胜率组合_信号.csv
-  output/高胜率组合_分年.csv
-  output/高胜率组合_汇总.txt
+  output/高胜率组合_信号.csv / _分年.csv / _汇总.txt（非生产档带后缀）
 """
 import os
 import sys
@@ -44,28 +48,54 @@ import path_stats  # noqa: E402
 FEE = 0.30          # 双边成本，百分点
 MAXD = 30
 
+# R8 状态路由（2026-12-14 同步美股定稿，D1 垫底）
+PRIO_R8 = {
+    "strong": {"D2": 0, "SWEEP": 1, "K6": 2, "V3": 3, "K7": 4, "DAILY": 5, "D1": 6},
+    "weak": {"REBOUND": 0, "D2": 1, "K6": 2, "V3": 3, "DAILY": 4, "D1": 5},
+}
+# R8-A股改良档：弱市反弹在 A股 只有 41.8%（美股 51.5%），排第一会抢走 D2 的槽位，
+# 因此把反弹降到「每日精选之后、D1 之前」；强市表不动。
+PRIO_R8A = {
+    "strong": PRIO_R8["strong"],
+    "weak": {"D2": 0, "K6": 1, "V3": 2, "DAILY": 3, "REBOUND": 4, "D1": 5},
+}
+# R8-A股剔除档：弱市反弹近 5 年 37.9% / −0.41%（扣成本），实测是最大拖累，直接踢出弱市表。
+PRIO_R8C = {
+    "strong": PRIO_R8["strong"],
+    "weak": {"D2": 0, "K6": 1, "V3": 2, "DAILY": 3, "D1": 4},
+}
+# R8-A股彻底档：扫荡（全样本净 −0.88%）与反弹（近5年 −0.41%）都不进组合。
+PRIO_R8D = {
+    "strong": {"D2": 0, "K6": 1, "V3": 2, "K7": 3, "DAILY": 4, "D1": 5},
+    "weak": {"D2": 0, "K6": 1, "V3": 2, "DAILY": 3, "D1": 4},
+}
+STATEFUL = ("r8", "r8a", "r8c", "r8d")
 TIERS = {
     "new": {"D2": 0, "D1": 0, "K6": 1, "V3": 2, "K7": 3, "DAILY": 4, "REBOUND": 5},
     "old": {"D2": 0, "K6": 1, "V3": 2, "K7": 3, "D1": 4, "DAILY": 5, "REBOUND": 6},
-    # 对照档：A股 实测 D1 质量高于 D2，试把 D1 提到最前
     "d1": {"D1": 0, "D2": 1, "K6": 2, "V3": 3, "K7": 4, "DAILY": 5, "REBOUND": 6},
 }
-_prio_arg = sys.argv[sys.argv.index("--prio") + 1] if "--prio" in sys.argv else "new"
-PRIO_MODE = _prio_arg if _prio_arg in TIERS else "new"
-TIER = TIERS[PRIO_MODE]
 PRIO_ORDER = {
+    "r8": ["D2", "SWEEP", "REBOUND", "K6", "V3", "K7", "DAILY", "D1"],
+    "r8a": ["D2", "SWEEP", "REBOUND", "K6", "V3", "K7", "DAILY", "D1"],
+    "r8c": ["D2", "SWEEP", "REBOUND", "K6", "V3", "K7", "DAILY", "D1"],
+    "r8d": ["D2", "SWEEP", "REBOUND", "K6", "V3", "K7", "DAILY", "D1"],
     "new": ["D2", "D1", "K6", "V3", "K7", "DAILY", "REBOUND"],
     "old": ["D2", "K6", "V3", "K7", "D1", "DAILY", "REBOUND"],
     "d1": ["D1", "D2", "K6", "V3", "K7", "DAILY", "REBOUND"],
 }
+PRIO_TABLES = {"r8": PRIO_R8, "r8a": PRIO_R8A, "r8c": PRIO_R8C, "r8d": PRIO_R8D}
+_prio_arg = sys.argv[sys.argv.index("--prio") + 1] if "--prio" in sys.argv else "r8"
+PRIO_MODE = _prio_arg if _prio_arg in PRIO_ORDER else "r8"
 PRIO = PRIO_ORDER[PRIO_MODE]
 TOP_N = int(sys.argv[sys.argv.index("--top") + 1]) if "--top" in sys.argv else 3
 # 生产档固定文件名，其他档加后缀，避免互相覆盖
-PROD = (PRIO_MODE == "new" and TOP_N == 3)
+PROD = (PRIO_MODE == "r8" and TOP_N == 3)
 SUF = "" if PROD else f"_{PRIO_MODE}_top{TOP_N}"
 
 SRC_LABEL = {"D2": "D2缠绕", "D1": "D1回踩", "K6": "K6星线", "V3": "V3路径A",
-             "K7": "K7回踩", "DAILY": "每日精选", "REBOUND": "弱市反弹"}
+             "K7": "K7回踩", "DAILY": "每日精选", "REBOUND": "弱市反弹",
+             "SWEEP": "SMC扫荡"}
 
 
 def rd(path, **kw):
@@ -179,6 +209,13 @@ def load_pools(d):
         pools["REBOUND"].append(rb[["code", "name", "date", "entry_date", "entry", "score",
                                     "exit_ret", "exit_day", "exit_way", "pattern"]])
 
+    # 流动性扫荡（R8 强市第 2 位替补）：自带出场
+    sw = rd("流动性扫荡_信号.csv")
+    if len(sw):
+        sw["pattern"] = "SMC扫荡"
+        pools["SWEEP"].append(sw[["code", "name", "date", "entry_date", "entry", "score",
+                                  "exit_ret", "exit_day", "exit_way", "pattern"]])
+
     return {k: pd.concat(v, ignore_index=True) for k, v in pools.items() if v}
 
 
@@ -194,6 +231,15 @@ def main():
         n = len(t[t["exit_ret"].notna()]) if t is not None and len(t) else 0
         print(f"  {SRC_LABEL[st]:<8} 候选 {n:>7,} 条")
 
+    # 市场状态：上证 > MA200 → 强市；否则弱市
+    mkt_ok = {}
+    if PRIO_MODE in STATEFUL:
+        mp = os.path.join(d.output, "市场状态_上证.csv")
+        if not os.path.exists(mp):
+            raise SystemExit("缺少 市场状态_上证.csv：先跑 python -m lib.market_state --src idx")
+        ms = pd.read_csv(mp, dtype={"date": str})
+        mkt_ok = dict(zip(ms["date"], ms["ok"].astype(bool)))
+
     byday = defaultdict(list)
     for st in PRIO:
         t = pools.get(st)
@@ -201,22 +247,35 @@ def main():
             continue
         t = t[t["exit_ret"].notna() & t["date"].astype(str).isin(cal)]
         for row in t.to_dict("records"):
-            byday[row["date"]].append(
-                (TIER[st], -float(row.get("score") or 0), -float(row.get("entry") or 0), st, row))
+            byday[row["date"]].append((st, row))
 
     rows = []
+    strong_days = 0
     for day in sorted(byday):
-        picked = sorted(byday[day], key=lambda x: (x[0], x[1], x[2]))[:TOP_N]
-        for k, (_, _, _, st, r) in enumerate(picked, 1):
+        if PRIO_MODE in STATEFUL:
+            is_strong = bool(mkt_ok.get(day, False))
+            strong_days += 1 if is_strong else 0
+            tier = PRIO_TABLES[PRIO_MODE]["strong" if is_strong else "weak"]
+        else:
+            tier = TIERS[PRIO_MODE]
+        cand = []
+        for st, row in byday[day]:
+            if st not in tier:
+                continue
+            cand.append((tier[st], -float(row.get("score") or 0),
+                         -float(row.get("entry") or 0), st, row))
+        cand.sort(key=lambda x: (x[0], x[1], x[2]))
+        for k, (_, _, _, st, r) in enumerate(cand[:TOP_N], 1):
             r = dict(r)
             r["src"] = st
             r["src_label"] = SRC_LABEL[st]
             r["rank_in_day"] = k
+            r["mkt"] = ("强市" if mkt_ok.get(day, False) else "弱市") if PRIO_MODE in STATEFUL else ""
             rows.append(r)
 
     out = pd.DataFrame(rows)
     cols = ["date", "entry_date", "code", "name", "src", "src_label", "score",
-            "entry", "exit_ret", "exit_day", "exit_way", "pattern", "rank_in_day"]
+            "entry", "exit_ret", "exit_day", "exit_way", "pattern", "rank_in_day", "mkt"]
     out = out[cols]
     out["net_ret"] = (out["exit_ret"] - FEE).round(2)
     out = out.sort_values(["date", "rank_in_day"])
@@ -235,9 +294,14 @@ def main():
         f"信号 {len(out):,} 条 / {days:,} 天 / 日历覆盖 {days / len(cal) * 100:.1f}% / 日均 {len(out) / max(days, 1):.2f} 只",
         f"毛口径  胜率 {gross_w:.2f}%  均值 {gross_m:+.3f}%  中位 {out['exit_ret'].median():+.3f}%  持有 {out['exit_day'].mean():.1f} 天",
         f"净口径  胜率 {net_w:.2f}%  均值 {net_m:+.4f}%",
-        "",
-        "来源构成:",
     ]
+    if PRIO_MODE in STATEFUL:
+        lines.append(f"市场状态  强市 {strong_days} 天 / 弱市 {len(cal) - strong_days} 天")
+        lines.append("强弱市构成:")
+        lines.append(out.groupby("mkt").agg(条数=("code", "size"),
+                                            净胜率=("net_ret", lambda s: (s > 0).mean() * 100),
+                                            净均值=("net_ret", "mean")).round(2).to_string())
+    lines += ["", "来源构成:"]
     mix = out.groupby("src_label").agg(条数=("code", "size"), 占比=("code", lambda s: len(s) / len(out) * 100),
                                        毛胜率=("exit_ret", lambda s: (s > 0).mean() * 100),
                                        毛均值=("exit_ret", "mean")).round(2)

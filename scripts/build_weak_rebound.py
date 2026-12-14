@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
-"""弱市反弹策略（从美股仓库移植）：等权指数跌破 MA200 时，在超跌止跌的个股上做逆势短打。
+"""弱市反弹策略：指数跌破 MA200 时，在超跌止跌的个股上做逆势短打。
 
 与「趋势类」（V3/D1/D2，要求 C > MA60）完全独立的一套规则：
 
-  市场条件   弱势市场：等权全市场指数 < MA200（A股无 SPY，只用等权口径）
+  市场条件   弱势市场：等权全市场指数 < MA200 **或** 上证指数 < MA200（任一为弱即算）
+             —— 美股原版是「等权 or SPY」，A股 把 SPY 换成上证指数（2026-12-14）
              且 等权指数当日跌幅 > -1%（不在暴跌当天接飞刀）
-  个股条件   距 MA200 ≤ -15%（深跌）、20 日跌幅 ≤ -8%（超跌）
+  个股条件   距 MA200 ≤ -20%（深跌）、20 日跌幅 ≤ -12% 或 RSI14 ≤ 30（短期急跌/超卖）
+             —— 2026-12-13 美股收紧档同步：原 -15% / -8% 或 RSI35 净值差，
+                必须「深跌且短期急跌」同时收紧才有效。
              当日收阳，且 长下影 ≥ 0.4 / 看涨吞没 / 收盘站回布林下轨
              量能确认：量比 ≥ 1.2，或 前一日缩量到 0.6 以下
              当日跌幅 > -8%（还在崩的不接）、ATR ≤ 6%（太野的不碰）
@@ -36,7 +39,9 @@ SL_PAD = 0.3        # 止损 = 信号日低点 − 0.3×ATR
 TP_MULT = 2.0       # 止盈 = 2 × 止损距离
 TP_CAP = 8.0        # 单笔止盈上限（%）：与趋势单统一，最多赚 8%
 TOP_N = 8           # 每天最多几只
-MIN_DMA200 = -15.0  # 个股距 MA200 上限（%），必须深跌
+MIN_DMA200 = -20.0  # 个股距 MA200 上限（%），必须深跌（2026-12-14 由 -15 收紧，对齐美股定稿）
+MAX_R20 = -0.12     # 20 日跌幅上限（原 -0.08）：深跌还不够，要「短期急跌」
+MAX_RSI = 30.0      # RSI14 上限，超卖才接（原 35）
 IDX_D1_MIN = -1.0   # 指数当日跌幅下限（%），低于此值不买
 MAX_GAP = 0.01      # 次日高开 ≥1% 不采样
 MAX_TURNOVER = 0.05  # 换手率上限
@@ -59,8 +64,18 @@ def main():
 
     ms = pd.read_csv(os.path.join(d.output, "市场状态.csv"), dtype={"date": str})
     ms["d1"] = (ms["index"] / ms["index"].shift(1) - 1) * 100
-    weak = dict(zip(ms["date"], ~ms["ok"].astype(bool)))
+    weak_ew = dict(zip(ms["date"], ~ms["ok"].astype(bool)))
     d1map = dict(zip(ms["date"], ms["d1"]))
+    # 市场层：等权 或 上证 任一跌破 MA200 就算弱势市场（美股原版是 ew or SPY）
+    _ip = os.path.join(d.output, "市场状态_上证.csv")
+    if os.path.exists(_ip):
+        sp = pd.read_csv(_ip, dtype={"date": str})
+        weak_idx = dict(zip(sp["date"], ~sp["ok"].astype(bool)))
+    else:
+        print("！缺少 市场状态_上证.csv，弱市判定只用等权口径")
+        weak_idx = {}
+    weak = {dt: bool(weak_ew.get(dt, False) or weak_idx.get(dt, False))
+            for dt in set(weak_ew) | set(weak_idx)}
 
     syms = sorted({s for s in meta if os.path.exists(
         os.path.join(d.bars, s.replace("/", "_") + ".csv.gz"))})
@@ -110,6 +125,7 @@ def main():
 
         dates = dd["date"].astype(str)
         okw = pd.Series([weak.get(x, False) for x in dates], index=dd.index)
+        okidx = pd.Series([bool(weak_idx.get(x, False)) for x in dates], index=dd.index)
         d1s = pd.Series([d1map.get(x, np.nan) for x in dates], index=dd.index)
         dma200 = C / ma200 - 1
         ok = ((dd["raw"] >= p.min_price) & (dd["adv20"] >= p.min_adv) & (dd["bar_no"] >= 120)
@@ -118,7 +134,7 @@ def main():
               & okw.fillna(False)
               & (d1s > IDX_D1_MIN)
               & (dma200 <= MIN_DMA200 / 100)
-              & ((r20 <= -0.08) | (rsi <= 35))
+              & ((r20 <= MAX_R20) | (rsi <= MAX_RSI))
               & is_yang
               & ((lower_sh >= 0.4) | engulf | back_in)
               & ((vr >= 1.2) | (vr.shift(1) <= 0.6))
@@ -192,6 +208,8 @@ def main():
                 score=float(lower_sh.iloc[i] * 0.5 + min(vr.iloc[i], 3) / 3 * 0.3
                             + min(-r20a[i] / 0.3, 1) * 0.2),
                 mkt_weak=int(bool(okw.iloc[i])),
+                mkt_ew=int(bool(weak_ew.get(dta[i], False))),
+                mkt_idx=int(bool(okidx.iloc[i])),
                 idx_d1=float(d1s.iloc[i]) if np.isfinite(d1s.iloc[i]) else None,
                 px=float(dd["raw"].iloc[i]), adv20=float(dd["adv20"].iloc[i]),
                 bno=int(dd["bar_no"].iloc[i]), yang=int(bool(is_yang.iloc[i])),

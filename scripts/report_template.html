@@ -160,10 +160,11 @@
 <div class="wrap">
 
   <div class="hero">
-    <h1>A股 7 大选股策略 + 高胜率组合 · 近 5 年回测评估报告</h1>
+    <h1>A股 8 大选股策略 + 高胜率组合 · 近 5 年回测评估报告</h1>
     <div class="hero-sub">
-      A股 全样本复权日线，策略逻辑移植自美股开源工程 <code>us-stock-signals</code> 并适配 A股 制度（涨跌停一字板跳过、T+1、换手率、2+3 区间）。
-      完整覆盖 <strong>2022 熊市 → 2023–2024 调整 → 2025–2026 结构市</strong>，含 7 条原生策略与第 8 条衍生组合 <code>combo</code>。
+      A股 全样本复权日线，策略逻辑按美股开源工程 <code>us-stock-signals</code> 定稿版（R8）移植，并适配 A股 制度（涨跌停一字板跳过、T+1、换手率、2+3 区间）。
+      原体系里的 <code>SPY</code> 市场状态一律替换为 <strong>上证指数</strong>（000001.SS）。
+      完整覆盖 <strong>2022 熊市 → 2023–2024 调整 → 2025–2026 结构市</strong>，含 8 条原生策略与 1 条状态路由组合 <code>combo</code>。
     </div>
     <div class="hero-badges" id="heroBadges"></div>
   </div>
@@ -275,7 +276,7 @@
   <div class="card">
     <div class="sec-head">
       <div class="sec-title">六、策略规则与出场机制速查</div>
-      <div class="sec-note">严格按本项目 2026-12-08 移植后的源码口径执行</div>
+      <div class="sec-note">严格按本项目 2026-12-14 同步美股定稿版（R8）后的源码口径执行</div>
     </div>
     <div class="rules-grid" id="rulesGrid"></div>
   </div>
@@ -502,7 +503,7 @@ function renderConcl() {
     cls: "pink",
     h: `★ 高胜率组合（combo）的实测解剖：本质上是 ${top.pct}% 的 ${top.k}`,
     p: `近 5 年共 ${num(combo.settled_n)} 笔已了结交易，胜率 <strong>${ct.wr.toFixed(1)}%</strong>、净均值 <strong>${fmtPct(ct.mean)}/笔</strong>、账户净收益 <strong>${fmtPct1(ct.port_tot)}</strong>（年化 ${fmtPct(ct.port_cagr)}），最大回撤 <strong>${fmtPct1(ct.port_dd, false)}</strong>。
-        <br/>拆解信号来源：排队规则把 D2 / D1 放在最高档且每天只取前 3 只，<strong>组合里 ${top.pct}% 是 ${top.k}（${num(top.n)} 笔）</strong>，其余六条策略只在前面没信号时补位。
+        <br/>拆解信号来源：R8 把 D2（强市）与弱市反弹（弱市）放在第一顺位，每天只取前 3 只，<strong>组合里 ${top.pct}% 是 ${top.k}（${num(top.n)} 笔）</strong>，其余策略只在前面没信号时补位。
         ${ct.wr >= d2t.wr
           ? "排序确实筛出了更优质的信号，胜率高于单跑 D2。"
           : `<strong>但最近 5 年它连单跑 D2 都没跑赢</strong>（${ct.wr.toFixed(1)}% vs ${d2t.wr.toFixed(1)}%，单笔 ${fmtPct(ct.mean)} vs ${fmtPct(d2t.mean)}）——「按分数取前 3」在全样本上有效的优势，在 2021-2026 没有复现。`}
@@ -511,6 +512,35 @@ function renderConcl() {
 
   const wrBest = [...natives].sort((a, b) => b.tiers[currentCost].wr - a.tiers[currentCost].wr)[0];
   const wt = wrBest.tiers[currentCost];
+
+  // ---- A股 适配：组合优先级档位对照 ----
+  if (DATA.combo_alt && DATA.combo_alt.length) {
+    const alt = DATA.combo_alt;
+    const best = alt[0];
+    const rows = alt.map(a => `
+      <tr${a.prod ? ' style="background:#fdf2f8"' : ''}>
+        <td style="text-align:left">${a.label}${a.prod ? ' <span style="color:#db2777;font-size:11px">← 报告主表用这档</span>' : ""}</td>
+        <td>${num(a.n)}</td><td>${a.wr.toFixed(2)}%</td><td>${a.mean >= 0 ? "+" : ""}${a.mean.toFixed(3)}%</td>
+        <td><strong>${a.wr5.toFixed(2)}%</strong></td><td><strong>${a.mean5 >= 0 ? "+" : ""}${a.mean5.toFixed(3)}%</strong></td>
+      </tr>`).join("");
+    cards.push({
+      cls: "wide",
+      h: `★ A股 适配：美股 R8 状态路由照搬过来只有 ${(alt.find(a => a.prod) || alt[0]).wr5.toFixed(1)}%，换优先级能到 ${best.wr5.toFixed(1)}%`,
+      p: `美股定稿的 R8 是「强市 D2→扫荡→…、弱市 反弹→D2→…」。搬到 A股 后，<strong>弱市反弹单笔只有 41.8% / 近 5 年 37.9%</strong>，
+          而它在弱市排第一顺位，会成批挤掉 D2 的槽位——这是 A股 组合胜率被拖下来的直接原因；流动性扫荡在 A股 任何出场档都是负期望（见主表）。
+          下面把几种优先级都跑了一遍（同一批信号，只改排队规则）：
+          <table style="width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px">
+            <thead><tr style="background:#f1f5f9">
+              <th style="text-align:left;padding:6px">优先级档</th><th style="padding:6px">全历史笔数</th>
+              <th style="padding:6px">全历史净胜率</th><th style="padding:6px">净均值</th>
+              <th style="padding:6px">近5年净胜率</th><th style="padding:6px">近5年净均值</th>
+            </tr></thead><tbody>${rows}</tbody>
+          </table>
+          <strong>结论：A股 不适合照搬 R8 的弱市优先级。</strong>把弱市反弹降到每日精选之后、或直接踢出组合，胜率立刻回来；
+          更彻底的做法是<strong>全时段 D1 优先</strong>（A股 D1 单笔质量高于 D2，与美股相反）。这些档位脚本都留着：
+          <code>python scripts/build_combo.py --prio r8c</code> / <code>--prio d1</code>。`
+    });
+  }
   cards.push({
     cls: "good",
     h: `1. 逐笔胜率最高：${wrBest.short}（${wt.wr.toFixed(1)}%）`,
@@ -554,7 +584,7 @@ function renderConcl() {
     h: `5. 基准是最大的对手：等权全市场 5 年 ${fmtPct1(DATA.bench.tot)}（年化 ${fmtPct(DATA.bench.cagr)}）`,
     p: `同期等权全市场买入持有 <strong>${fmtPct1(DATA.bench.tot)}</strong>、最大回撤 ${fmtPct1(DATA.bench.dd, false)}。
         ${beatBench.length === 0
-          ? `8 条策略<strong>全部没跑赢基准</strong>——根因是所有策略单笔止盈封顶 +8%，牛股拿不住，收益被切碎。这不是参数问题，是设计取向：这套系统定位是「高胜率、快周转、控回撤」，不是「吃趋势」。`
+          ? `${natives.length} 条原生策略<strong>全部没跑赢基准</strong>——根因是所有策略单笔止盈封顶 +8%，牛股拿不住，收益被切碎。这不是参数问题，是设计取向：这套系统定位是「高胜率、快周转、控回撤」，不是「吃趋势」。`
           : `跑赢基准的只有 <strong>${beatBench.join("、")}</strong>，其余策略因单笔止盈封顶 +8% 而拿不住趋势。`}
         如果目标是跑赢指数，要么放大止盈（改成移动止损 / ATR 追踪），要么把「择时」交给市场层，而不是天天满仓。`
   });
