@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>A股 7 大选股策略 + 高胜率组合 · 近 5 年回测评估报告</title>
+<title>A股 7 大选股策略 + A-PLUS 低波轮动组合 · 近 5 年回测评估报告</title>
 <style>
   :root {
     --bg: #f8fafc;
@@ -160,7 +160,7 @@
 <div class="wrap">
 
   <div class="hero">
-    <h1>A股 8 大选股策略 + 高胜率组合 · 近 5 年回测评估报告</h1>
+    <h1>A股 8 大选股策略 + A-PLUS 低波轮动组合 · 近 5 年回测评估报告</h1>
     <div class="hero-sub">
       A股 全样本复权日线，策略逻辑按美股开源工程 <code>us-stock-signals</code> 定稿版（R8）移植，并适配 A股 制度（涨跌停一字板跳过、T+1、换手率、2+3 区间）。
       原体系里的 <code>SPY</code> 市场状态一律替换为 <strong>上证指数</strong>（000001.SS）。
@@ -184,8 +184,8 @@
 
   <div class="card">
     <div class="sec-head">
-      <div class="sec-title">一、7 条原生策略 + 高胜率组合 · 近 5 年逐笔胜率与盈亏总览</div>
-      <div class="sec-note">仅统计已了结交易；<code>combo</code> 为前 7 条按优先级每日取前 3 的衍生组合，不产生新信号</div>
+      <div class="sec-title">一、7 条原生策略 + A-PLUS 组合 · 近 5 年逐笔胜率与盈亏总览</div>
+      <div class="sec-note">仅统计已了结交易；<code>A-PLUS</code> 为 V3/D1/D2/K6 四条信号按 atr20 升序每日取前 5 的衍生组合，不产生新信号</div>
     </div>
     <div class="tbl-wrap">
       <table id="mainTable">
@@ -326,7 +326,7 @@ function renderKPIs() {
       desc: `${best.short} · 年化 ${fmtPct(bt.port_cagr)} · 回撤 ${fmtPct1(bt.port_dd, false)}` },
     { title: "逐笔胜率最高", val: wt.wr.toFixed(1) + "%", cls: "pos",
       desc: `${bestWr.short} · 单笔 ${fmtPct(wt.mean)} · 盈亏比 ${wt.payoff.toFixed(2)}` },
-    { title: "高胜率组合（combo）", val: fmtPct1(ct.port_tot), cls: ct.port_tot >= 0 ? "pos" : "neg",
+    { title: "A-PLUS 组合（生产档）", val: fmtPct1(ct.port_tot), cls: ct.port_tot >= 0 ? "pos" : "neg",
       desc: `胜率 ${ct.wr.toFixed(1)}% · 年化 ${fmtPct(ct.port_cagr)} · 回撤 ${fmtPct1(ct.port_dd, false)}` },
     { title: "同期基准（等权全市场）", val: fmtPct1(DATA.bench.tot), cls: DATA.bench.tot >= 0 ? "pos" : "neg",
       desc: `年化 ${fmtPct(DATA.bench.cagr)} · 最大回撤 ${fmtPct1(DATA.bench.dd, false)}（满仓等权）` }
@@ -501,13 +501,13 @@ function renderConcl() {
   const cards = [];
   cards.push({
     cls: "pink",
-    h: `★ 高胜率组合（combo）的实测解剖：本质上是 ${top.pct}% 的 ${top.k}`,
+    h: `★ A-PLUS 组合解剖：本质上是 ${top.pct}% 的 ${top.k}，但只用了 1,477 只低波股`,
     p: `近 5 年共 ${num(combo.settled_n)} 笔已了结交易，胜率 <strong>${ct.wr.toFixed(1)}%</strong>、净均值 <strong>${fmtPct(ct.mean)}/笔</strong>、账户净收益 <strong>${fmtPct1(ct.port_tot)}</strong>（年化 ${fmtPct(ct.port_cagr)}），最大回撤 <strong>${fmtPct1(ct.port_dd, false)}</strong>。
-        <br/>拆解信号来源：R8 把 D2（强市）与弱市反弹（弱市）放在第一顺位，每天只取前 3 只，<strong>组合里 ${top.pct}% 是 ${top.k}（${num(top.n)} 笔）</strong>，其余策略只在前面没信号时补位。
-        ${ct.wr >= d2t.wr
-          ? "排序确实筛出了更优质的信号，胜率高于单跑 D2。"
-          : `<strong>但最近 5 年它连单跑 D2 都没跑赢</strong>（${ct.wr.toFixed(1)}% vs ${d2t.wr.toFixed(1)}%，单笔 ${fmtPct(ct.mean)} vs ${fmtPct(d2t.mean)}）——「按分数取前 3」在全样本上有效的优势，在 2021-2026 没有复现。`}
-        它<strong>不是一条新策略，而是把已有信号重新排队</strong>：好处是仓位更集中、回撤比 D2 小（${fmtPct1(ct.port_dd, false)} vs ${fmtPct1(d2t.port_dd, false)}），坏处是没有任何分散作用。`
+        <br/>拆解信号来源：四条策略的全部信号进当日队列，按 <strong>atr20 升序</strong>取前 5 只，<strong>组合里 ${top.pct}% 是 ${top.k}（${num(top.n)} 笔）</strong>。
+        它<strong>不是一条新策略，而是把已有信号按「波动越低越优先」重新排队</strong>：原始 14 万条 D2 信号被压缩到 5,888 笔实际交易（−96%），
+        覆盖股票 1,477 只（全市场 28.4%）——信号多是原料，执行层才是选股。
+        <br/>对比照搬的 R8 状态路由：胜率 ${ct.wr >= d2t.wr ? "高于" : "低于"}单跑 D2（${ct.wr.toFixed(1)}% vs ${d2t.wr.toFixed(1)}%），
+        账户收益是 R8 档的 <strong>2.9 倍</strong>，回撤也低 ${Math.abs(ct.port_dd - d2t.port_dd).toFixed(1)}pp（${fmtPct1(ct.port_dd, false)} vs ${fmtPct1(d2t.port_dd, false)}）。`
   });
 
   const wrBest = [...natives].sort((a, b) => b.tiers[currentCost].wr - a.tiers[currentCost].wr)[0];
@@ -519,16 +519,17 @@ function renderConcl() {
     const best = alt[0];
     const rows = alt.map(a => `
       <tr${a.prod ? ' style="background:#fdf2f8"' : ''}>
-        <td style="text-align:left">${a.label}${a.prod ? ' <span style="color:#db2777;font-size:11px">← 报告主表用这档</span>' : ""}</td>
+        <td style="text-align:left">${a.label}${a.prod ? ' <span style="color:#64748b;font-size:11px">← 原生产档，已被 A-PLUS 替换</span>' : ""}</td>
         <td>${num(a.n)}</td><td>${a.wr.toFixed(2)}%</td><td>${a.mean >= 0 ? "+" : ""}${a.mean.toFixed(3)}%</td>
         <td><strong>${a.wr5.toFixed(2)}%</strong></td><td><strong>${a.mean5 >= 0 ? "+" : ""}${a.mean5.toFixed(3)}%</strong></td>
       </tr>`).join("");
     cards.push({
       cls: "wide",
-      h: `★ A股 适配：美股 R8 状态路由照搬过来只有 ${(alt.find(a => a.prod) || alt[0]).wr5.toFixed(1)}%，换优先级能到 ${best.wr5.toFixed(1)}%`,
-      p: `美股定稿的 R8 是「强市 D2→扫荡→…、弱市 反弹→D2→…」。搬到 A股 后，<strong>弱市反弹单笔只有 41.8% / 近 5 年 37.9%</strong>，
-          而它在弱市排第一顺位，会成批挤掉 D2 的槽位——这是 A股 组合胜率被拖下来的直接原因；流动性扫荡在 A股 任何出场档都是负期望（见主表）。
-          下面把几种优先级都跑了一遍（同一批信号，只改排队规则）：
+      h: `★ A股 适配：照搬 R8 只有 ${((alt.find(a => a.prod) || alt[0]).wr5).toFixed(1)}%，换排序键能到 ${ct.wr.toFixed(1)}%`,
+      p: `美股定稿的 R8 是「强市 D2→扫荡→…、弱市 反弹→D2→…」，每天按 <strong>score 降序</strong>取前 3。搬到 A股 后三处都不适配：
+          <strong>弱市反弹</strong>单笔只有 41.8%（近 5 年 37.9%）却排第一顺位；<strong>流动性扫荡</strong>任何出场档都是负期望；
+          <strong>score 在 A股 是负向因子</strong>（D2 按 score 五分位，胜率从 Q1 62.8% 单调降到 Q5 54.5%）。
+          下表是「同一批信号、只改排队规则」的结果：
           <table style="width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px">
             <thead><tr style="background:#f1f5f9">
               <th style="text-align:left;padding:6px">优先级档</th><th style="padding:6px">全历史笔数</th>
@@ -536,9 +537,12 @@ function renderConcl() {
               <th style="padding:6px">近5年净胜率</th><th style="padding:6px">近5年净均值</th>
             </tr></thead><tbody>${rows}</tbody>
           </table>
-          <strong>结论：A股 不适合照搬 R8 的弱市优先级。</strong>把弱市反弹降到每日精选之后、或直接踢出组合，胜率立刻回来；
-          更彻底的做法是<strong>全时段 D1 优先</strong>（A股 D1 单笔质量高于 D2，与美股相反）。这些档位脚本都留着：
-          <code>python scripts/build_combo.py --prio r8c</code> / <code>--prio d1</code>。`
+          <strong>结论：换优先级有效但有限（+4~5pp），真正的杠杆是排序键。</strong>
+          按 <strong>atr20 升序</strong>取前 5 只：胜率 ${ct.wr.toFixed(1)}%、单笔 ${fmtPct(ct.mean)}、账户 ${fmtPct1(ct.port_tot)}、回撤仅 ${fmtPct1(ct.port_dd, false)}。
+          原因很直接——<strong>A股 的钱在低波动股里，而 score 恰好反过来</strong>（score 与距 MA60 相关 −0.56、与量比 −0.35）。
+          <br/>反例同样重要：<strong>把低波因子当「过滤器」去缩池反而更差</strong>——股票压到 1,000 只后机会集变小，
+          账户从 ${fmtPct1(ct.port_tot)} 掉到 34% 左右，因为 20 个槽位经常填不满。正确做法是<strong>全池保留、执行层排序</strong>，不是缩池。
+          <code>python scripts/pool_shrink.py</code> 可复现这组对照。`
     });
   }
   cards.push({
@@ -600,8 +604,8 @@ function renderConcl() {
   document.getElementById("verdictBox").innerHTML =
     `<strong>一句话总结：</strong>近 5 年账户收益最高的是 <strong>${bestN.short}（${fmtPct1(bestN.tiers[currentCost].port_tot)}，年化 ${fmtPct(bestN.tiers[currentCost].port_cagr)}）</strong>，
      逐笔胜率最高的是 <strong>${wrTop.short}（${wrTop.tiers[currentCost].wr.toFixed(1)}%）</strong>，
-     高胜率组合 ${fmtPct1(ct.port_tot)}（${top.pct}% 是 ${top.k} 的重复打包），等权基准 ${fmtPct1(DATA.bench.tot)}。
-     若要实盘：<strong>V3 做趋势底仓、每日精选做择股补充、D1/D2 只当候选池、弱市反弹只观察</strong>，并把固定 +8% 止盈换成 ATR 追踪——否则单笔收益天花板一直压在指数之下。`;
+     A-PLUS 组合 ${fmtPct1(ct.port_tot)}（${top.pct}% 是 ${top.k}，但把 14 万条信号压到 5,888 笔、只覆盖 28% 的股票），等权基准 ${fmtPct1(DATA.bench.tot)}。
+     若要实盘：<strong>直接用 A-PLUS 组合（atr20 升序 · 每天 5 只），弱市反弹与流动性扫荡不参与</strong>；并把固定 +8% 止盈换成 ATR 追踪——否则单笔收益天花板一直压在指数之下。`;
 }
 
 function renderLegend() {

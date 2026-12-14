@@ -62,10 +62,10 @@ META = {
     "sweep": ("流动性扫荡（SMC 日线代理）", "流动性扫荡",
               "前 20 日低点被刺破后收复 + 长下影 ≥0.4 + 收阳 + 量比 ≥1.2（扫止损取流动性后反转）",
               "+8% 止盈 / −15% 止损 / 30 日到期"),
-    "combo": ("★ 高胜率组合（R8 状态路由）", "高胜率组合",
-              "上证 > MA200 强市：D2→扫荡→K6→V3→K7→每日精选→D1；弱市：反弹→D2→K6→V3→每日精选→D1；"
-              "每天取前 3 只，不产生新信号",
-              "完全沿用来源策略原档，组合不改任何止盈止损"),
+    "combo": ("★ A-PLUS 低波轮动组合（生产档 · 2021-12 起）", "A-PLUS 组合",
+              "V3 / D1 / D2 / K6 全部信号进当日队列，按 atr20（20 日波动率）升序取前 5 只——"
+              "波动越低越优先。排序键自带过滤：高波动的 K6、弱市反弹、流动性扫荡必然排到队尾",
+              "完全沿用来源策略原档出场，组合不改任何止盈止损"),
 }
 
 
@@ -180,8 +180,8 @@ def load_all(d):
         sw = sw.merge(p, on=["code", "date"], how="left")
         out["sweep"] = sw
 
-    # --- 组合：读已有 CSV，路径从其它策略按 (code,date) 借 ---
-    cb = rd("高胜率组合_信号.csv")
+    # --- 组合（生产档 A-PLUS：当日 atr20 升序 · 每天 5 只）；路径从其它策略按 (code,date) 借 ---
+    cb = rd("高胜率组合_信号_atr.csv")
     if len(cb):
         cb["date"] = cb["date"].astype(str)
         pidx = {}
@@ -206,9 +206,9 @@ def load_all(d):
         t = t.dropna(subset=["exit_ret", "entry"]).copy()
         t["exit_day"] = t["exit_day"].astype(int)
         t["entry_date"] = t["entry_date"].astype(str)
-        # 组合保留 CSV 自带的 src（D2/D1/K6…），不要覆盖成 COMBO
+        # 组合保留 CSV 自带的来源列（A-PLUS 档为「策略」，R8 档为 src），不要覆盖成 COMBO
         if "src" not in t.columns:
-            t["src"] = k.upper()
+            t["src"] = t["策略"] if "策略" in t.columns else k.upper()
         # 槽位满时的取用顺序：用固定种子随机，避免按代码排序导致系统性偏向 000xxx 大盘股
         t["rk"] = np.random.RandomState(42).rand(len(t))
         out[k] = t[keep + ["src", "rk"]].sort_values(["entry_date", "code"]).reset_index(drop=True)
