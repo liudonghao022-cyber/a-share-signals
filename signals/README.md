@@ -30,13 +30,21 @@ python scripts/optimize_sort.py          # A-PLUS 生产档（atr20 升序，每
 python scripts/export_signals.py         # 本目录
 ```
 
-## 不入库的大表
+## 全量信号（`全量信号/`）
 
-| 文件 | 体量 |
-| --- | ---: |
-| `output/MA60缠绕/signals_d2.csv` | ~43 MB（14.5 万条） |
-| `output/signals_v3.csv` | ~2.3 MB |
-| `output/每日精选_模型_信号.csv` | ~2.3 万条 |
+原始 CSV 太大，压缩入库；`gunzip` 后即可用 pandas 直接读：
+
+| 文件 | 解压后 | 条数 |
+| --- | ---: | ---: |
+| `全量信号/D2缠绕.csv.gz` | ~43 MB | 145,266 |
+| `全量信号/D1回踩.csv.gz` | ~7.9 MB | 26,503 |
+| `全量信号/流动性扫荡.csv.gz` | ~5.0 MB | 24,363 |
+| `全量信号/V3路径A.csv.gz` | ~2.3 MB | 9,293 |
+| `全量信号/弱市反弹.csv.gz` | ~1.9 MB | 3,814 |
+| `全量信号/K6星线.csv.gz` | ~640 KB | 3,097 |
+| `全量信号/每日精选.csv.gz` | ~1.1 MB | 23,550 |
+
+个股日线（`data/bars/`，386 MB）与 `output/` 全量产物不入库，用 `fetch_incremental.py` 重建。
 
 ## 当前摘要
 

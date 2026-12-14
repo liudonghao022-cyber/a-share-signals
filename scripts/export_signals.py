@@ -9,7 +9,9 @@
 
 原始大表（D2 43MB、V3 2.3MB、精选 2.3 万条）不入库，用 scripts 重建。
 """
+import gzip
 import os
+import shutil
 import sys
 
 import pandas as pd
@@ -99,7 +101,38 @@ def main():
         pd.DataFrame(summary).to_csv(os.path.join(SIG, "策略信号摘要.csv"), index=False, encoding="utf-8-sig")
         print(f"  策略信号摘要.csv  {len(summary)} 个策略")
 
+    gz_full()
     write_readme(summary)
+
+
+FULL = [
+    ("V3路径A.csv.gz", "signals_v3.csv"),
+    ("K6星线.csv.gz", "早晨之星/signals_k6.csv"),
+    ("D1回踩.csv.gz", "MA60策略/signals_d1.csv"),
+    ("D2缠绕.csv.gz", "MA60缠绕/signals_d2.csv"),
+    ("弱市反弹.csv.gz", "弱市反弹_信号.csv"),
+    ("流动性扫荡.csv.gz", "流动性扫荡_信号.csv"),
+    ("每日精选.csv.gz", "每日精选_模型_信号.csv"),
+]
+
+
+def gz_full():
+    """全量信号压缩入库（原始 CSV 最大 43 MB，gz 后 0.2~15 MB）。"""
+    d = os.path.join(SIG, "全量信号")
+    os.makedirs(d, exist_ok=True)
+    total = 0
+    for out_name, rel in FULL:
+        src = os.path.join(OUT, rel)
+        if not os.path.exists(src):
+            print(f"  跳过（缺文件）{rel}")
+            continue
+        dst = os.path.join(d, out_name)
+        with open(src, "rb") as fi, gzip.open(dst, "wb", compresslevel=9) as fo:
+            shutil.copyfileobj(fi, fo)
+        sz = os.path.getsize(dst)
+        total += sz
+        print(f"  全量信号/{out_name}  {sz / 1048576:.1f} MB")
+    print(f"  全量信号合计 {total / 1048576:.1f} MB")
 
 
 def write_readme(summary):
@@ -136,13 +169,21 @@ def write_readme(summary):
         "python scripts/export_signals.py         # 本目录",
         "```",
         "",
-        "## 不入库的大表",
+        "## 全量信号（`全量信号/`）",
         "",
-        "| 文件 | 体量 |",
-        "| --- | ---: |",
-        "| `output/MA60缠绕/signals_d2.csv` | ~43 MB（14.5 万条） |",
-        "| `output/signals_v3.csv` | ~2.3 MB |",
-        "| `output/每日精选_模型_信号.csv` | ~2.3 万条 |",
+        "原始 CSV 太大，压缩入库；`gunzip` 后即可用 pandas 直接读：",
+        "",
+        "| 文件 | 解压后 | 条数 |",
+        "| --- | ---: | ---: |",
+        "| `全量信号/D2缠绕.csv.gz` | ~43 MB | 145,266 |",
+        "| `全量信号/D1回踩.csv.gz` | ~7.9 MB | 26,503 |",
+        "| `全量信号/流动性扫荡.csv.gz` | ~5.0 MB | 24,363 |",
+        "| `全量信号/V3路径A.csv.gz` | ~2.3 MB | 9,293 |",
+        "| `全量信号/弱市反弹.csv.gz` | ~1.9 MB | 3,814 |",
+        "| `全量信号/K6星线.csv.gz` | ~640 KB | 3,097 |",
+        "| `全量信号/每日精选.csv.gz` | ~1.1 MB | 23,550 |",
+        "",
+        "个股日线（`data/bars/`，386 MB）与 `output/` 全量产物不入库，用 `fetch_incremental.py` 重建。",
         "",
     ]
     if summary:
