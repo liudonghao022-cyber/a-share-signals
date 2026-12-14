@@ -194,7 +194,7 @@ def load_all(d):
     if len(sw):
         sw["date"] = sw["date"].astype(str)
         sw["need_exit"] = False
-        p = build_extra_paths(d, sw)
+        p = build_extra_paths(d, sw, cache="流动性扫荡_路径.csv.gz")
         sw = sw.drop(columns=[c for c in ("entry_date", "entry") if c in sw.columns])
         sw = sw.merge(p, on=["code", "date"], how="left")
         out["sweep"] = sw

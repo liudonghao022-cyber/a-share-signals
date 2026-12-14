@@ -10,6 +10,7 @@
   高胜率组合_信号{档}.csv.gz  8 个组合对照档（报告里的「组合适配对照表」）
   每日精选_路径.csv.gz        每日精选的建仓价 + d1..d30 + 出场（需 bars，一次性算好）
   弱市反弹_路径.csv.gz        弱市反弹的建仓价 + d1..d30
+  流动性扫荡_路径.csv.gz      流动性扫荡的建仓价 + d1..d30
 
 跑法：python scripts/build_precomputed.py         （数据更新后重跑一次即可）
 """
@@ -78,6 +79,18 @@ def main():
         sz = os.path.getsize(dst)
         total += sz
         print(f"  每日精选_路径.csv.gz               {sz / 1048576:6.2f} MB（{len(p):,} 条）")
+
+    sw = B.rd("流动性扫荡_信号.csv")
+    if len(sw):
+        sw["date"] = sw["date"].astype(str)
+        sw["need_exit"] = False
+        p = B.build_extra_paths(d, sw)
+        dst = os.path.join(PRE, "流动性扫荡_路径.csv.gz")
+        with gzip.open(dst, "wt", encoding="utf-8-sig", newline="") as f:
+            p.to_csv(f, index=False)
+        sz = os.path.getsize(dst)
+        total += sz
+        print(f"  流动性扫荡_路径.csv.gz             {sz / 1048576:6.2f} MB（{len(p):,} 条）")
 
     rb = B.rd("弱市反弹_信号.csv")
     if len(rb):
