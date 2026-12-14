@@ -228,7 +228,7 @@
   <div class="card" id="secYearly">
     <div class="sec-head">
       <div class="sec-title">三、分年度表现热力表（资金加权口径）</div>
-      <div class="sec-note">每格主数字＝该年<strong>账户收益</strong>（实际持仓资金加权，20 槽位逐日盯市复利）；副行＝笔均 / 胜率 / 笔数。基准并列「上证指数（市值加权）」与「等权全市场（对照）」</div>
+      <div class="sec-note">每格主数字＝该年<strong>账户收益</strong>（实际持仓资金加权，20 槽位逐日盯市复利，<strong>8 次随机取用均值</strong>）；副行＝胜率 / 笔数 / 笔均。基准并列「上证指数（市值加权）」与「等权全市场（对照）」</div>
     </div>
     <div class="tbl-wrap">
       <table id="yrTable"><thead></thead><tbody></tbody></table>
@@ -331,11 +331,11 @@ function renderKPIs() {
 
   const cards = [
     { title: "原生策略 5 年账户最高", val: fmtPct1(bt.port_tot), cls: bt.port_tot >= 0 ? "pos" : "neg",
-      desc: `${best.short} · 年化 ${fmtPct(bt.port_cagr)} · 回撤 ${fmtPct1(bt.port_dd, false)}` },
+      desc: `${best.short} · 年化 ${fmtPct(bt.port_cagr)} · 回撤 ${fmtPct1(bt.port_dd, false)} · 8 次抽样 ±${(bt.mc_std || 0).toFixed(1)}` },
     { title: "逐笔胜率最高", val: wt.wr.toFixed(1) + "%", cls: "pos",
       desc: `${bestWr.short} · 单笔 ${fmtPct(wt.mean)} · 盈亏比 ${wt.payoff.toFixed(2)}` },
     { title: "A-PLUS 组合（生产档）", val: fmtPct1(ct.port_tot), cls: ct.port_tot >= 0 ? "pos" : "neg",
-      desc: `胜率 ${ct.wr.toFixed(1)}% · 年化 ${fmtPct(ct.port_cagr)} · 回撤 ${fmtPct1(ct.port_dd, false)}` },
+      desc: `胜率 ${ct.wr.toFixed(1)}% · 年化 ${fmtPct(ct.port_cagr)} · 回撤 ${fmtPct1(ct.port_dd, false)} · 抽样 ±${(ct.mc_std || 0).toFixed(1)}` },
     { title: "同期基准（上证指数·市值加权）", val: fmtPct1(DATA.idx.tot), cls: DATA.idx.tot >= 0 ? "pos" : "neg",
       desc: `年化 ${fmtPct(DATA.idx.cagr)} · 回撤 ${fmtPct1(DATA.idx.dd, false)}｜等权对照 ${fmtPct1(DATA.bench.tot)}（虚高）` }
   ];
@@ -370,7 +370,7 @@ function renderMainTable() {
           </span>
           <span class="muted" style="font-size:11.5px">${s.tp_pct.toFixed(0)}/${s.sl_pct.toFixed(0)}/${s.exp_pct.toFixed(0)}</span>
         </td>
-        <td class="${portCls}">${fmtPct1(t.port_tot)}</td>
+        <td class="${portCls}">${fmtPct1(t.port_tot)}${t.mc_std !== undefined ? `<div class="hm-sub2">±${t.mc_std.toFixed(1)}</div>` : ""}</td>
         <td class="${portCls}">${fmtPct(t.port_cagr)}</td>
         <td class="neg">${fmtPct1(t.port_dd, false)}</td>
       </tr>`;
@@ -409,6 +409,8 @@ function renderMainTable() {
      满仓时按信号先后随机取，取不到的直接跳过（跳过比例：${fills.join(" · ")}）。
      所以<strong>账户收益 ≠ 笔数 × 单笔均值</strong>：① 高频策略的绝大多数信号根本没进账户；② 期末未平仓按收盘价盯市计入；
      ③ 被跳过的恰好是「全市场同时突破」那些日子——这类拥挤信号事后看反而更差，于是账户曲线会显得比逐笔均值乐观。
+     <strong>④ 账户数字是 8 次随机取用的均值，并标注 ± 标准差</strong>：同一批信号换一组随机序，D1 的 2024 年账户收益能从 −0.1% 跳到 +9.4%，
+     单次结果没有意义；标准差超过 8pp 的策略（D1 ±12.0、每日精选 ±13.0）不要凭均值排名。
      <strong>判断策略优劣请看逐笔胜率/均值/盈亏比，账户收益只代表「一个 10 万账户能跑出什么」。</strong>`;
 }
 

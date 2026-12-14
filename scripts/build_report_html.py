@@ -32,6 +32,7 @@ INIT = 100000.0
 PCT = 0.05          # 单笔 5% 净值 → 约 20 槽位
 COSTS = ["0", "0.3", "0.5"]
 MAXD = 30
+MC_RUNS = 8         # 账户模拟的随机取用次数（取均值，消除「谁先进槽位」的抽样噪声）
 
 COLORS = {"v3": "#2563eb", "k7": "#7c3aed", "k6": "#059669", "d1": "#d97706",
           "d2": "#0891b2", "daily": "#dc2626", "rebound": "#ea580c",
@@ -391,18 +392,34 @@ def main():
         for cs in COSTS:
             cost = float(cs)
             st = stats(tw, cost)
-            eq, n_take, n_skip = simulate(tw, cal_win, cost)
-            curve = [round(float(eq[mpos[x]] / INIT - 1) * 100, 2) for x in dates]
+            # 账户侧必须是多次随机取用的均值：满仓时「同日多信号谁先进槽位」是随机的，
+            # 单次抽样下 D1 的 2024 年收益能在 −0.1%~+9.4% 之间跳（实测），不能当结论用。
             yrs = len(cal_win) / 244.0
-            tot = (eq[-1] / INIT - 1) * 100
-            cagr = ((eq[-1] / INIT) ** (1 / yrs) - 1) * 100 if eq[-1] > 0 else -100.0
-            dd = float((eq / np.maximum.accumulate(eq) - 1).min() * 100)
-            st.update(port_tot=round(float(tot), 2), port_cagr=round(float(cagr), 2),
-                      port_dd=round(dd, 2), curve=curve, yearly=yearly(tw, cost),
-                      acct=yearly_acct(eq, cal_win))
+            tots, dds, curves, accts = [], [], [], []
+            for k in range(MC_RUNS):
+                tk = tw.copy()
+                tk["rk"] = np.random.RandomState(100 + k).rand(len(tk))
+                eq, n_take, n_skip = simulate(tk, cal_win, cost)
+                if not np.isfinite(eq[-1]):
+                    continue
+                tots.append(float(eq[-1] / INIT - 1) * 100)
+                dds.append(float((eq / np.maximum.accumulate(eq) - 1).min() * 100))
+                curves.append([float(eq[mpos[x]] / INIT - 1) * 100 for x in dates])
+                accts.append(yearly_acct(eq, cal_win))
+                if cs == "0.3":
+                    taken_skip = (n_take, n_skip)
+            if not tots:
+                continue
+            tot = float(np.mean(tots))
+            years_all = sorted({y for a in accts for y in a})
+            acct = {y: round(float(np.mean([a[y] for a in accts if y in a])), 2) for y in years_all}
+            st.update(port_tot=round(tot, 2),
+                      port_cagr=round(float(((1 + tot / 100) ** (1 / yrs) - 1) * 100), 2) if tot > -100 else -100.0,
+                      port_dd=round(float(np.mean(dds)), 2),
+                      mc_std=round(float(np.std(tots)), 2),
+                      curve=[round(float(v), 2) for v in np.mean(np.array(curves), axis=0)],
+                      yearly=yearly(tw, cost), acct=acct)
             tiers[cs] = st
-            if cs == "0.3":
-                taken_skip = (n_take, n_skip)
 
         ways = tw["exit_way"].astype(str)
         tp = float((ways.str.contains("止盈")).mean() * 100)
