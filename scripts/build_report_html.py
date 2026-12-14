@@ -301,7 +301,10 @@ def month_ends(cal):
 def bench_curve(cal_full, cal_win):
     bf = rd("benchmark_forward.csv")
     bf = bf[bf["horizon"] == 1].set_index("date")["mean"]
-    rets = bf.reindex(cal_full).fillna(0).to_numpy() / 100.0
+    fwd = bf.reindex(cal_full).fillna(0).to_numpy() / 100.0
+    # horizon=1 的 mean 是「t → t+1」的前向收益，指数要用「t-1 → t」的当日收益。
+    # 不 shift 会让整条基准曲线错位一天（market_state.py 里已做过同样修正）。
+    rets = np.concatenate([[0.0], fwd[:-1]])
     idx = np.cumprod(1 + rets)
     pos = {x: i for i, x in enumerate(cal_full)}
     sub = np.array([idx[pos[x]] for x in cal_win])
