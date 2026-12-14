@@ -10,6 +10,7 @@ hero / 成本切换 / KPI / 主表 / 净值曲线 / 分年热力表 / 结论 / �
 用法: python scripts/build_report_html.py
 输出: 回测报告_A股_20261214.html（项目根目录）
 """
+import gzip
 import io
 import json
 import os
@@ -287,6 +288,44 @@ def yearly(t, cost):
             for k, v in g.iterrows()}
 
 
+def yearly_acct(eq, cal):
+    """年度账户收益 = 资金加权。
+
+    eq 是逐日净值（20 槽位、单笔 5%、逐日盯市）。每一元本金在任一天都压在某一只
+    股票上，持有越久/占用越大，该股对年度收益贡献越大——所以净值首尾相除就是
+    天然的「集中度加权」年度收益，不需要再对逐笔做等权平均。
+    """
+    eq = np.asarray(eq, dtype=float)
+    yrs = np.array([x[:4] for x in cal])
+    out = {}
+    for y in sorted(set(yrs.tolist())):
+        idxs = np.where(yrs == y)[0]
+        if not len(idxs):
+            continue
+        i0 = idxs[0] - 1 if idxs[0] > 0 else idxs[0]
+        out[y] = round(float((eq[idxs[-1]] / eq[i0] - 1) * 100), 2)
+    return out
+
+
+def bench_index(cal_win, me_dates):
+    """上证指数（市值加权 = 集中度口径，SPY 替代）：曲线 + 分年 + 回撤。"""
+    p = os.path.join(mdirs("A股").data, "index", "000001.SS.csv.gz")
+    with gzip.open(p, "rt", encoding="utf-8") as f:
+        ss = pd.read_csv(io.StringIO(f.read()), usecols=["date", "close"])
+    ss["date"] = ss["date"].astype(str)
+    ss = ss.dropna().drop_duplicates("date").set_index("date")["close"].sort_index()
+    s = ss.reindex(cal_win).ffill().bfill()
+    eq = (s / s.iloc[0]).to_numpy()
+    yrs = len(cal_win) / 244.0
+    mpos = {x: i for i, x in enumerate(cal_win)}
+    return dict(name="上证指数（市值加权）",
+                tot=round(float((eq[-1] - 1) * 100), 2),
+                cagr=round(float((eq[-1] ** (1 / yrs) - 1) * 100), 2),
+                dd=round(float((eq / np.maximum.accumulate(eq) - 1).min() * 100), 2),
+                curve={d: round(float((eq[mpos[d]] - 1) * 100), 2) for d in me_dates if d in mpos},
+                yearly=yearly_acct(eq, cal_win))
+
+
 def month_ends(cal):
     out, last = [], None
     for dd in cal:
@@ -359,7 +398,8 @@ def main():
             cagr = ((eq[-1] / INIT) ** (1 / yrs) - 1) * 100 if eq[-1] > 0 else -100.0
             dd = float((eq / np.maximum.accumulate(eq) - 1).min() * 100)
             st.update(port_tot=round(float(tot), 2), port_cagr=round(float(cagr), 2),
-                      port_dd=round(dd, 2), curve=curve, yearly=yearly(tw, cost))
+                      port_dd=round(dd, 2), curve=curve, yearly=yearly(tw, cost),
+                      acct=yearly_acct(eq, cal_win))
             tiers[cs] = st
             if cs == "0.3":
                 taken_skip = (n_take, n_skip)
@@ -449,8 +489,8 @@ def main():
         meta=dict(start=cal_win[0], end=end, trading_days=len(cal_win), universe_count=nb,
                   generated_at=datetime.now().strftime("%Y-%m-%d"), market="A股",
                   cost_note="双边成本含佣金+印花税+滑点"),
-        bench=bench, dates=dates, strategies=strategies, full=full_rows,
-        combo_alt=combo_alt)
+        bench=bench, idx=bench_index(cal_win, dates), dates=dates, strategies=strategies,
+        full=full_rows, combo_alt=combo_alt)
 
     with io.open(cache, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)

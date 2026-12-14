@@ -131,6 +131,8 @@
   .hm-cell { text-align: center !important; border-radius: 6px; padding: 8px 6px !important; line-height: 1.35; }
   .hm-main { font-weight: 700; font-size: 13px; }
   .hm-sub { font-size: 11px; opacity: 0.82; }
+  .hm-sub2 { font-size: 10px; opacity: 0.68; }
+  #yrTable th:first-child, #yrTable td:first-child { width: 168px; text-align: left; }
   .concl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
   @media (max-width: 780px) { .concl-grid { grid-template-columns: 1fr; } }
   .concl-item {
@@ -213,7 +215,7 @@
 
   <div class="card">
     <div class="sec-head">
-      <div class="sec-title">二、5 年账户复利净值曲线（¥100,000 本金，20 槽位等权 vs 等权全市场）</div>
+      <div class="sec-title">二、5 年账户复利净值曲线（¥100,000 本金，20 槽位等权 vs 上证指数 / 等权对照）</div>
       <div class="sec-note">点击下方图例可隐藏/显示单条曲线；鼠标悬停查看各月末累计收益率</div>
     </div>
     <div class="legend" id="chartLegend"></div>
@@ -223,13 +225,19 @@
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" id="secYearly">
     <div class="sec-head">
-      <div class="sec-title">三、分年度表现热力表</div>
-      <div class="sec-note">每格展示：单笔净均值 / 胜率（笔数）；直观对比各策略在熊市与结构市的适应性</div>
+      <div class="sec-title">三、分年度表现热力表（资金加权口径）</div>
+      <div class="sec-note">每格主数字＝该年<strong>账户收益</strong>（实际持仓资金加权，20 槽位逐日盯市复利）；副行＝笔均 / 胜率 / 笔数。基准并列「上证指数（市值加权）」与「等权全市场（对照）」</div>
     </div>
     <div class="tbl-wrap">
       <table id="yrTable"><thead></thead><tbody></tbody></table>
+    </div>
+    <div class="sec-note" style="margin-top:10px; line-height:1.75">
+      <strong>为什么主数字用资金加权、不用等权：</strong>等权平均把一只 30 亿的小票和一只 2 万亿的权重股算成同一份，
+      涨跌互相对冲，指数几乎不动，但你的钱是按持仓市值压在实际买到的那几只上的。同一年的差可以很夸张——
+      2025 年上证 <strong>+18.4%</strong>，等权全市场 <strong>+39.1%</strong>，差 20.7pp（小盘普涨、权重股没跟上）。
+      所以<strong>「等权涨了多少」既不是市场涨了多少，更不是你赚了多少</strong>；本表策略侧一律用账户净值首尾，基准侧用上证（市值加权）。
     </div>
   </div>
 
@@ -328,8 +336,8 @@ function renderKPIs() {
       desc: `${bestWr.short} · 单笔 ${fmtPct(wt.mean)} · 盈亏比 ${wt.payoff.toFixed(2)}` },
     { title: "A-PLUS 组合（生产档）", val: fmtPct1(ct.port_tot), cls: ct.port_tot >= 0 ? "pos" : "neg",
       desc: `胜率 ${ct.wr.toFixed(1)}% · 年化 ${fmtPct(ct.port_cagr)} · 回撤 ${fmtPct1(ct.port_dd, false)}` },
-    { title: "同期基准（等权全市场）", val: fmtPct1(DATA.bench.tot), cls: DATA.bench.tot >= 0 ? "pos" : "neg",
-      desc: `年化 ${fmtPct(DATA.bench.cagr)} · 最大回撤 ${fmtPct1(DATA.bench.dd, false)}（满仓等权）` }
+    { title: "同期基准（上证指数·市值加权）", val: fmtPct1(DATA.idx.tot), cls: DATA.idx.tot >= 0 ? "pos" : "neg",
+      desc: `年化 ${fmtPct(DATA.idx.cagr)} · 回撤 ${fmtPct1(DATA.idx.dd, false)}｜等权对照 ${fmtPct1(DATA.bench.tot)}（虚高）` }
   ];
   document.getElementById("kpiGrid").innerHTML = cards.map(c => `
     <div class="kpi">
@@ -370,10 +378,19 @@ function renderMainTable() {
 
   rows += `
     <tr class="bench-row">
-      <td><div class="stg-cell"><span class="dot" style="background:#0f172a"></span>基准：等权全市场买入持有</div></td>
+      <td><div class="stg-cell"><span class="dot" style="background:#0f172a"></span>基准：上证指数（市值加权·集中度口径）</div></td>
       <td>满仓</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
       <td>${M.trading_days.toLocaleString()} 天</td>
-      <td class="muted">全期持有</td>
+      <td class="muted">买入持有</td>
+      <td class="${DATA.idx.tot >= 0 ? 'pos' : 'neg'}">${fmtPct1(DATA.idx.tot)}</td>
+      <td class="${DATA.idx.tot >= 0 ? 'pos' : 'neg'}">${fmtPct(DATA.idx.cagr)}</td>
+      <td class="neg">${fmtPct1(DATA.idx.dd, false)}</td>
+    </tr>
+    <tr class="bench-row">
+      <td><div class="stg-cell"><span class="dot" style="background:#fff;border:2px solid #94a3b8"></span>基准：等权全市场（对照·会失真）</div></td>
+      <td>满仓</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
+      <td>${M.trading_days.toLocaleString()} 天</td>
+      <td class="muted">买入持有</td>
       <td class="${DATA.bench.tot >= 0 ? 'pos' : 'neg'}">${fmtPct1(DATA.bench.tot)}</td>
       <td class="${DATA.bench.tot >= 0 ? 'pos' : 'neg'}">${fmtPct(DATA.bench.cagr)}</td>
       <td class="neg">${fmtPct1(DATA.bench.dd, false)}</td>
@@ -395,6 +412,19 @@ function renderMainTable() {
      <strong>判断策略优劣请看逐笔胜率/均值/盈亏比，账户收益只代表「一个 10 万账户能跑出什么」。</strong>`;
 }
 
+function hmBgY(val) {
+  // 年度账户收益用的色阶（阈值按年度量级：±5 / ±15）
+  if (val === null || val === undefined) return "background:#f8fafc;color:#94a3b8;";
+  if (val >= 25) return "background:#ef4444;color:#fff;";
+  if (val >= 15) return "background:#f87171;color:#fff;";
+  if (val >= 5)  return "background:#fca5a5;color:#7f1d1d;";
+  if (val > 0)   return "background:#fee2e2;color:#b91c1c;";
+  if (val <= -25) return "background:#16a34a;color:#fff;";
+  if (val <= -15) return "background:#4ade80;color:#064e3b;";
+  if (val <= -5) return "background:#bbf7d0;color:#14532d;";
+  return "background:#f0fdf4;color:#15803d;";
+}
+
 function hmBg(val) {
   if (val === null || val === undefined) return "background:#f8fafc;color:#94a3b8;";
   // A股 习惯：正收益红、负收益绿
@@ -414,10 +444,11 @@ function yearsOf() {
 }
 
 function yrLabel(y) {
-  const v = DATA.bench.yearly[y];
+  // 年份标签用上证（市值加权）判牛熊——等权会把 2025 这种结构市标成"牛市 +39%"，失真
+  const v = (DATA.idx && DATA.idx.yearly[y] !== undefined) ? DATA.idx.yearly[y] : DATA.bench.yearly[y];
   if (v === undefined) return y;
   const tag = v >= 15 ? "牛市" : (v <= -8 ? "熊市" : "结构市");
-  return `${y}（${tag} ${fmtPct1(v)}）`;
+  return `${y}（${tag}·上证 ${fmtPct1(v)}）`;
 }
 
 function renderYearlyTable() {
@@ -425,24 +456,38 @@ function renderYearlyTable() {
   const thead = document.querySelector("#yrTable thead");
   thead.innerHTML = `<tr><th>策略</th>${yrs.map(y => `<th style="text-align:center">${yrLabel(y)}</th>`).join("")}</tr>`;
 
+  // 基准两行：上证（市值加权＝集中度口径）在上，等权（对照）在下
   let html = `
     <tr class="bench-row">
-      <td><div class="stg-cell"><span class="dot" style="background:#0f172a"></span>等权全市场 年度涨跌</div></td>
+      <td><div class="stg-cell"><span class="dot" style="background:#0f172a"></span>上证指数 年度涨跌<small style="color:#64748b">（市值加权）</small></div></td>
+      ${yrs.map(y => {
+        const v = DATA.idx ? DATA.idx.yearly[y] : null;
+        if (v === null || v === undefined) return `<td class="hm-cell" style="background:#f8fafc;color:#94a3b8;"><div class="hm-main">—</div></td>`;
+        return `<td class="hm-cell" style="${v >= 0 ? 'background:#fee2e2;color:#b91c1c;' : 'background:#dcfce7;color:#166534;'}"><div class="hm-main">${fmtPct1(v)}</div><div class="hm-sub">真实市场基准</div></td>`;
+      }).join("")}
+    </tr>
+    <tr class="bench-row">
+      <td><div class="stg-cell"><span class="dot" style="background:#fff;border:2px solid #94a3b8"></span>等权全市场 年度涨跌<small style="color:#64748b">（对照·会失真）</small></div></td>
       ${yrs.map(y => {
         const v = DATA.bench.yearly[y];
-        return `<td class="hm-cell" style="${v >= 0 ? 'background:#fee2e2;color:#b91c1c;' : 'background:#dcfce7;color:#166534;'}"><div class="hm-main">${fmtPct1(v)}</div><div class="hm-sub">大盘基准</div></td>`;
+        const iv = DATA.idx ? DATA.idx.yearly[y] : null;
+        const gap = (iv !== null && iv !== undefined && v !== undefined) ? v - iv : null;
+        return `<td class="hm-cell" style="background:#f8fafc;color:#475569;"><div class="hm-main">${fmtPct1(v)}</div><div class="hm-sub">${gap === null ? '等权' : (gap >= 0 ? '+' : '') + gap.toFixed(1) + 'pp vs 上证'}</div></td>`;
       }).join("")}
     </tr>`;
 
   html += DATA.strategies.map(s => {
-    const ym = s.tiers[currentCost].yearly;
+    const ym = s.tiers[currentCost].yearly;      // 笔均（对照）
+    const ac = s.tiers[currentCost].acct || {};  // 账户年度收益（资金加权，主数字）
     return `
       <tr class="${s.is_combo ? 'combo-row' : ''}">
         <td><div class="stg-cell"><span class="dot" style="background:${s.color}"></span>${s.short} ${s.is_combo ? '<span class="tag-combo">组合</span>' : ''}</div></td>
         ${yrs.map(y => {
           const c = ym[y];
+          const a = ac[y];
           if (!c || c.n === 0) return `<td class="hm-cell" style="background:#f8fafc;color:#94a3b8;"><div class="hm-main">空仓</div><div class="hm-sub">0 笔</div></td>`;
-          return `<td class="hm-cell" style="${hmBg(c.mean)}"><div class="hm-main">${fmtPct(c.mean)}</div><div class="hm-sub">胜率 ${c.wr.toFixed(1)}% · ${c.n} 笔</div></td>`;
+          const main = (a === undefined || a === null) ? c.mean : a;
+          return `<td class="hm-cell" style="${hmBgY(main)}" title="笔均 ${fmtPct(c.mean)} · 胜率 ${c.wr.toFixed(1)}% · ${c.n} 笔"><div class="hm-main">${fmtPct1(main)}</div><div class="hm-sub">${c.wr.toFixed(0)}% · ${c.n}笔</div><div class="hm-sub2">均 ${fmtPct(c.mean)}</div></td>`;
         }).join("")}
       </tr>`;
   }).join("");
@@ -495,7 +540,7 @@ function renderConcl() {
   const top = entries.length ? { k: entries[0][0], pct: entries[0][1].pct, n: entries[0][1].n } : { k: "—", pct: 0, n: 0 };
 
   const natives = DATA.strategies.filter(s => !s.is_combo);
-  const beatBench = natives.filter(s => s.tiers[currentCost].port_tot > DATA.bench.tot).map(s => s.short);
+  const beatBench = natives.filter(s => s.tiers[currentCost].port_tot > DATA.idx.tot).map(s => s.short);
   const d2t = S("d2").tiers[currentCost];
 
   const cards = [];
@@ -506,8 +551,9 @@ function renderConcl() {
         <br/>拆解信号来源：四条策略的全部信号进当日队列，按 <strong>atr20 升序</strong>取前 5 只，<strong>组合里 ${top.pct}% 是 ${top.k}（${num(top.n)} 笔）</strong>。
         它<strong>不是一条新策略，而是把已有信号按「波动越低越优先」重新排队</strong>：原始 14 万条 D2 信号被压缩到 5,888 笔实际交易（−96%），
         覆盖股票 1,477 只（全市场 28.4%）——信号多是原料，执行层才是选股。
-        <br/>对比照搬的 R8 状态路由：胜率 ${ct.wr >= d2t.wr ? "高于" : "低于"}单跑 D2（${ct.wr.toFixed(1)}% vs ${d2t.wr.toFixed(1)}%），
-        账户收益是 R8 档的 <strong>2.9 倍</strong>，回撤也低 ${Math.abs(ct.port_dd - d2t.port_dd).toFixed(1)}pp（${fmtPct1(ct.port_dd, false)} vs ${fmtPct1(d2t.port_dd, false)}）。`
+        <br/>对比单跑 D2：胜率 ${ct.wr >= d2t.wr ? "高于" : "低于"}（${ct.wr.toFixed(1)}% vs ${d2t.wr.toFixed(1)}%），
+        账户收益是 D2 的 <strong>${(ct.port_tot / d2t.port_tot).toFixed(2)} 倍</strong>（${fmtPct1(ct.port_tot)} vs ${fmtPct1(d2t.port_tot)}），
+        回撤也低 ${Math.abs(ct.port_dd - d2t.port_dd).toFixed(1)}pp（${fmtPct1(ct.port_dd, false)} vs ${fmtPct1(d2t.port_dd, false)}）。`
   });
 
   const wrBest = [...natives].sort((a, b) => b.tiers[currentCost].wr - a.tiers[currentCost].wr)[0];
@@ -585,11 +631,12 @@ function renderConcl() {
 
   cards.push({
     cls: "good wide",
-    h: `5. 基准是最大的对手：等权全市场 5 年 ${fmtPct1(DATA.bench.tot)}（年化 ${fmtPct(DATA.bench.cagr)}）`,
-    p: `同期等权全市场买入持有 <strong>${fmtPct1(DATA.bench.tot)}</strong>、最大回撤 ${fmtPct1(DATA.bench.dd, false)}。
+    h: `5. 基准是最大的对手：上证 5 年 ${fmtPct1(DATA.idx.tot)}（年化 ${fmtPct(DATA.idx.cagr)}），等权曾被虚报成 ${fmtPct1(DATA.bench.tot)}`,
+    p: `同上证指数买入持有 <strong>${fmtPct1(DATA.idx.tot)}</strong>、最大回撤 ${fmtPct1(DATA.idx.dd, false)}；
+        同期<strong>等权全市场</strong>是 ${fmtPct1(DATA.bench.tot)}——多出来的 ${(DATA.bench.tot - DATA.idx.tot).toFixed(1)}pp 全来自「每只小票权重相同」这个假设，不是市场真实涨幅，更不是你能拿到的收益。
         ${beatBench.length === 0
-          ? `${natives.length} 条原生策略<strong>全部没跑赢基准</strong>——根因是所有策略单笔止盈封顶 +8%，牛股拿不住，收益被切碎。这不是参数问题，是设计取向：这套系统定位是「高胜率、快周转、控回撤」，不是「吃趋势」。`
-          : `跑赢基准的只有 <strong>${beatBench.join("、")}</strong>，其余策略因单笔止盈封顶 +8% 而拿不住趋势。`}
+          ? `按上证口径，${natives.length} 条原生策略<strong>全部没跑赢</strong>——根因是所有策略单笔止盈封顶 +8%，牛股拿不住，收益被切碎。这不是参数问题，是设计取向：这套系统定位是「高胜率、快周转、控回撤」，不是「吃趋势」。`
+          : `按上证口径，跑赢的只有 <strong>${beatBench.join("、")}</strong>，其余因单笔止盈封顶 +8% 而拿不住趋势。`}
         如果目标是跑赢指数，要么放大止盈（改成移动止损 / ATR 追踪），要么把「择时」交给市场层，而不是天天满仓。`
   });
 
@@ -604,13 +651,14 @@ function renderConcl() {
   document.getElementById("verdictBox").innerHTML =
     `<strong>一句话总结：</strong>近 5 年账户收益最高的是 <strong>${bestN.short}（${fmtPct1(bestN.tiers[currentCost].port_tot)}，年化 ${fmtPct(bestN.tiers[currentCost].port_cagr)}）</strong>，
      逐笔胜率最高的是 <strong>${wrTop.short}（${wrTop.tiers[currentCost].wr.toFixed(1)}%）</strong>，
-     A-PLUS 组合 ${fmtPct1(ct.port_tot)}（${top.pct}% 是 ${top.k}，但把 14 万条信号压到 5,888 笔、只覆盖 28% 的股票），等权基准 ${fmtPct1(DATA.bench.tot)}。
+     A-PLUS 组合 ${fmtPct1(ct.port_tot)}（${top.pct}% 是 ${top.k}，但把 14 万条信号压到 5,888 笔、只覆盖 28% 的股票），上证基准 ${fmtPct1(DATA.idx.tot)}（等权对照 ${fmtPct1(DATA.bench.tot)}，虚高 ${(DATA.bench.tot - DATA.idx.tot).toFixed(1)}pp）。
      若要实盘：<strong>直接用 A-PLUS 组合（atr20 升序 · 每天 5 只），弱市反弹与流动性扫荡不参与</strong>；并把固定 +8% 止盈换成 ATR 追踪——否则单笔收益天花板一直压在指数之下。`;
 }
 
 function renderLegend() {
   const items = [
-    { id: "bench", name: "等权全市场基准", color: "#0f172a", dash: true },
+    { id: "idx", name: "上证指数（市值加权）", color: "#0f172a", dash: true },
+    { id: "bench", name: "等权全市场（对照）", color: "#94a3b8", dash: true },
     ...DATA.strategies.map(s => ({ id: s.id, name: s.short, color: s.color, dash: false }))
   ];
   document.getElementById("chartLegend").innerHTML = items.map(it => `
@@ -632,7 +680,15 @@ function renderChart() {
   const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
 
   const series = [];
-  if (!hiddenIds.has("bench")) series.push({ id: "bench", name: "等权全市场基准", color: "#0f172a", dash: "6,4", width: 2.2, vals: DATA.bench.curve });
+  if (DATA.idx && !hiddenIds.has("idx")) {
+    // 上证曲线：按月末采样，与 DATA.dates 对齐
+    const mdate = DATA.dates;
+    const iv = mdate.map(d => DATA.idx.curve[d] !== undefined ? DATA.idx.curve[d] : null);
+    let last = 0;
+    for (let i = 0; i < iv.length; i++) { if (iv[i] === null) iv[i] = last; else last = iv[i]; }
+    series.push({ id: "idx", name: "上证指数", color: "#0f172a", dash: "7,4", width: 2.4, vals: iv });
+  }
+  if (!hiddenIds.has("bench")) series.push({ id: "bench", name: "等权全市场（对照）", color: "#94a3b8", dash: "4,4", width: 1.8, vals: DATA.bench.curve });
   DATA.strategies.forEach(s => {
     if (!hiddenIds.has(s.id)) series.push({ id: s.id, name: s.short, color: s.color, dash: "", width: s.is_combo ? 3.0 : 2.0, vals: s.tiers[currentCost].curve });
   });
