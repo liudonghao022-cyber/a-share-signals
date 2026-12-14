@@ -51,6 +51,8 @@ A股 全市场日线级别的条件选股与组合回测系统：8 条策略信�
 ## 快速开始
 
 ```bash
+git clone https://github.com/liudonghao022-cyber/a-share-signals.git
+cd a-share-signals
 pip install -r requirements.txt
 
 # 1) 抓数据（首次约 40 分钟：5,220 只 × 20 年日线；增量只补新交易日）
