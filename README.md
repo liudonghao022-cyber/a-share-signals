@@ -90,6 +90,18 @@ python -m lib.market_state --src ew && python -m lib.market_state --src idx
 | 看板个股 K 线 | 812 MB bars | `build_dashboard.py` | 需先抓日线 |
 | 重跑策略 / 增量更新 | 386 MB bars | `fetch_incremental.py` → 第六节 | ✅ 需 40 分钟抓数 |
 
+> **实测（2026-12-14）**：空目录 `git clone` → `python scripts/bootstrap_output.py --dashboard` →
+> `python scripts/build_report_html.py`，重算结果与仓库里的 HTML **45 项数值 0 差异**
+> （9 条策略 × 胜率/笔均/账户收益/年化/回撤 + 上证、等权两个基准，笔数也逐条一致）。
+> 看板 `dashboard/index.html` 双击即可打开：V3/K6/D1/D2 信号表、KPI、净值与回撤图都正常；
+> 右侧个股 K 线需要 `dashboard/data/bars/`，未抓数时该区域为空（不影响其余部分）。
+
+> **实测（2026-12-14）**：空目录 `git clone` → `python scripts/bootstrap_output.py --dashboard` →
+> `python scripts/build_report_html.py`，重算结果与仓库里的 HTML **45 项数值 0 差异**
+> （9 条策略 × 胜率/笔均/账户收益/年化/回撤 + 上证、等权两个基准，笔数也逐条一致）。
+> 看板 `dashboard/index.html` 双击即可打开：V3/K6/D1/D2 信号表、KPI、净值与回撤图都正常；
+> 右侧个股 K 线需要 `dashboard/data/bars/`，未抓数时该区域为空（不影响其余部分）。
+
 > **「重算报告」为什么不用日线**：报告里唯一需要日线的地方是给「每日精选 / 弱市反弹」补持有路径，
 > 这部分已预先算好压进 `data/precomputed/`（12.9 MB）；其余策略的出场与路径都在信号表里。
 > 实测：用缓存重算后与仓库 HTML 的 27 个策略×成本档数字**逐项一致，0 处差异**。

@@ -492,6 +492,8 @@ def main():
     if not nb and os.path.exists(d.universe):      # 干净 clone（无 bars）时回退到股票池文件
         try:
             nb = int(pd.read_csv(d.universe)["symbol"].nunique())
+            if os.path.exists(d.failed):           # 扣掉抓不到日线的（failed.txt），与 bars 口径对齐
+                nb -= sum(1 for x in open(d.failed, encoding="utf-8").read().splitlines() if x.strip())
         except Exception:
             nb = 0
 
