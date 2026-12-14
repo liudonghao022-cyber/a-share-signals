@@ -1,13 +1,15 @@
-# 生成物不入库（可随时用 scripts/daily_update.py 重建）
+# 生成物不入库（可随时用 scripts 重建）
 output/
 dashboard/data/
-dashboard/条件说明.html
 data/bars/
 data/*.csv
-archive/**/*.xlsx
-archive/**/*.csv
+!data/universe.csv
+!data/float_cap.csv
 *.xlsx
 *.svg
+
+# 归档：本地保留，不进仓库（GitHub 版只留当前实现）
+archive/
 
 # 运行时
 *.pyc
@@ -15,10 +17,6 @@ __pycache__/
 logs/
 dashboard/port.txt
 
-# 只保留的文档/代码（2026-12-08：系统说明/说明 已移入 archive，改为新文档）
-!README.md
-!移植说明_20261208.md
-!回测报告_移植版_20261208.md
-
 # 工具目录（会话记忆等）
 .workbuddy/
+.publish/

@@ -1,0 +1,5 @@
+# A股 信号回测 —— 运行依赖
+# 实测环境：Python 3.14 / Windows 11
+pandas>=2.2
+numpy>=2.0
+requests>=2.31
