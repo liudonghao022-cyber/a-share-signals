@@ -39,34 +39,60 @@ A股 全市场日线级别的条件选股与组合回测系统：8 条策略信�
 ├── data/index/                上证 / 深成 / 沪深300 日线（gz）
 ├── data/universe.csv          股票池 5,220 只
 ├── data/float_cap.csv         流通市值快照（分档统计用）
-├── dashboard/                 本地看板（index.html + serve.py + 条件说明截图）
+├── data/precomputed/          报告重算所需的路径/基准/组合对照档（gz，12.9 MB）
+├── dashboard/                 本地看板（index.html + serve.py + pack/ 静态数据 gz 10.7 MB）
 ├── docs/                      各轮分析文档（重跑 / 优化 / 基准核查 / 组合重构 / 年度口径）
 ├── requirements.txt           pandas / numpy / requests
 └── Agents.md                  git 约定
 ```
 
 **不入库**：`data/bars/`（个股日线 386 MB）、`output/`（各策略原始信号，最大 43 MB）、`archive/`（旧实现）。
-克隆后按下文「复跑」执行 `fetch_incremental.py` 即可重建。
+`signals/`（23 MB）+ `data/precomputed/`（12.9 MB）+ `dashboard/pack/`（10.7 MB）已经把「看结果」和「重算结果」需要的东西全带上了。
 
-## 快速开始
+## 快速开始（三条路，按需选）
 
 ```bash
 git clone https://github.com/liudonghao022-cyber/a-share-signals.git
 cd a-share-signals
 pip install -r requirements.txt
-
-# 1) 抓数据（首次约 40 分钟：5,220 只 × 20 年日线；增量只补新交易日）
-python scripts/fetch_incremental.py
-python scripts/fetch_index_bars.py
-
-# 2) 基准 + 市场状态
-python scripts/benchmark_forward.py --market A股
-python -m lib.market_state --src ew
-python -m lib.market_state --src idx
-
-# 3) 直接看现成结论，不用重跑：
-#    打开 回测报告_A股_20261214.html / signals/组合_ATR生产档.csv
 ```
+
+**① 只想看结论和数据（0 分钟）**
+
+```bash
+# 直接双击 回测报告_A股_20261214.html（数据内嵌，不联网）
+# 信号数据：signals/组合_ATR生产档.csv（5,900 笔）、signals/最新信号.csv
+```
+
+**② 想重算报告 / 打开看板（不抓数，1 分钟）**
+
+```bash
+python scripts/bootstrap_output.py --dashboard   # 从 signals/ + data/precomputed/ 还原 output/ 和看板数据
+python scripts/build_report_html.py              # 重算报告，数字应与仓库里的 HTML 完全一致
+# 看板：双击 dashboard/index.html，或 python dashboard/serve.py 后开 http://127.0.0.1:8765
+```
+
+**③ 想更新数据 / 重跑策略（首次约 40 分钟）**
+
+```bash
+python scripts/fetch_incremental.py      # 5,220 只 × 20 年日线，386 MB，增量只补新交易日
+python scripts/fetch_index_bars.py       # 上证 / 深成 / 沪深300
+python scripts/benchmark_forward.py --market A股
+python -m lib.market_state --src ew && python -m lib.market_state --src idx
+# 然后按第六节「复跑」依次跑策略
+```
+
+| 你想要 | 需要下载 | 命令 | 能否复现准确结果 |
+| --- | ---: | --- | --- |
+| 读报告 / 读信号 | 0 | 双击 HTML、pandas 读 `signals/` | ✅ 就是回测结果本身 |
+| 重算报告 | 仓库自带 12.9 MB | `bootstrap_output.py` → `build_report_html.py` | ✅ 逐项数值一致（已实测，见下） |
+| 打开看板 | 额外 10.7 MB | `bootstrap_output.py --dashboard` | ✅ 除个股 K 线图外全部可用 |
+| 看板个股 K 线 | 812 MB bars | `build_dashboard.py` | 需先抓日线 |
+| 重跑策略 / 增量更新 | 386 MB bars | `fetch_incremental.py` → 第六节 | ✅ 需 40 分钟抓数 |
+
+> **「重算报告」为什么不用日线**：报告里唯一需要日线的地方是给「每日精选 / 弱市反弹」补持有路径，
+> 这部分已预先算好压进 `data/precomputed/`（12.9 MB）；其余策略的出场与路径都在信号表里。
+> 实测：用缓存重算后与仓库 HTML 的 27 个策略×成本档数字**逐项一致，0 处差异**。
 
 ⭐ **读结果先看这三份：**
 - [回测报告_A股_20261214.html](回测报告_A股_20261214.html) —— 网页版评估报告（成本切换、KPI、主表、净值曲线、分年热力、核心结论）
@@ -229,6 +255,8 @@ python scripts\bench_weighted.py          # 年度三口径：上证 / 等权 / 
 python scripts\capital_concentration.py   # 资金占用集中度（钱压在哪）
 python scripts\build_report_html.py        # 生成 HTML 报告（加 --html-only 只重排版）
 python scripts\export_signals.py           # 导出 signals/ 信号包
+python scripts\build_precomputed.py        # 刷新 data/precomputed/（离线重算报告用）
+python scripts\build_dashboard_pack.py     # 刷新 dashboard/pack/（看板静态数据）
 ```
 
 `scripts/daily_update.py` 是给看板按钮 / 计划任务用的一键流水线，本次新增的扫荡与组合**尚未接进那条流水线**

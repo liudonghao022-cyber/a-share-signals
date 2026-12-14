@@ -76,8 +76,25 @@ def rd(name):
     return pd.read_csv(p, dtype={"code": str}, low_memory=False) if os.path.exists(p) else pd.DataFrame()
 
 
-def build_extra_paths(d, sig):
-    """给没有 d1..d30 的信号（每日精选 / 弱市反弹）从行情补路径；每日精选顺便模拟出场。"""
+def build_extra_paths(d, sig, cache=None):
+    """给没有 d1..d30 的信号（每日精选 / 弱市反弹）从行情补路径；每日精选顺便模拟出场。
+
+    cache：data/precomputed/ 下的缓存文件名。命中则直接返回，**不再需要个股日线**，
+           这样干净 clone 也能重算报告；未命中才现算（要求 data/bars/ 存在）。
+    """
+    if cache:
+        cp = os.path.join(d.data, "precomputed", cache)
+        if os.path.exists(cp):
+            c = pd.read_csv(cp, dtype={"code": str})
+            c["date"] = c["date"].astype(str)
+            print(f"  路径命中缓存 {cache}（{len(c):,} 条）")
+            return c
+    if not os.path.isdir(d.bars) or not os.listdir(d.bars):
+        raise SystemExit(
+            f"缺少个股日线 {d.bars}，也没有缓存 {cache}。\n"
+            "  离线复现：python scripts/bootstrap_output.py\n"
+            "  重新抓数：python scripts/fetch_incremental.py（约 40 分钟）")
+
     rows = []
     for code, g in sig.groupby("code"):
         bars = engine.load_bars(d.bars, code)
@@ -158,7 +175,7 @@ def load_all(d):
     if len(dl):
         dl["date"] = dl["date"].astype(str)
         dl["need_exit"] = True
-        p = build_extra_paths(d, dl)
+        p = build_extra_paths(d, dl, cache="每日精选_路径.csv.gz")
         dl = dl.merge(p, on=["code", "date"], how="left")
         out["daily"] = dl
 
@@ -167,7 +184,7 @@ def load_all(d):
     if len(rb):
         rb["date"] = rb["date"].astype(str)
         rb["need_exit"] = False
-        p = build_extra_paths(d, rb)
+        p = build_extra_paths(d, rb, cache="弱市反弹_路径.csv.gz")
         rb = rb.drop(columns=[c for c in ("entry_date", "entry") if c in rb.columns])
         rb = rb.merge(p, on=["code", "date"], how="left")
         out["rebound"] = rb
@@ -472,6 +489,11 @@ def main():
         bench["yearly"][y] = round(float((eqb[idxs[-1]] / eqb[i0] - 1) * 100), 2)
 
     nb = len([f for f in os.listdir(d.bars) if f.endswith(".csv.gz")]) if os.path.isdir(d.bars) else 0
+    if not nb and os.path.exists(d.universe):      # 干净 clone（无 bars）时回退到股票池文件
+        try:
+            nb = int(pd.read_csv(d.universe)["symbol"].nunique())
+        except Exception:
+            nb = 0
 
     # ---- 组合优先级档位对照（A股 适配问题：照搬 R8 在本市场不是最优）----
     ALT_LABEL = {
